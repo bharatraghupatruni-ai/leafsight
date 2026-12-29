@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, Maximize2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Maximize2 } from 'lucide-react';
 import Badge from '../../components/ui/Badge';
 import BenchmarkBanner from '../../components/BenchmarkBanner';
 import ImageUploader from '../../components/ImageUploader';
@@ -18,6 +18,8 @@ export default function DetectPage() {
     groundTruth,
     isAnalyzing,
     diagnosticResult,
+    savedRecord,
+    persistenceWarning,
     errorMessage,
     setLoadedClasses,
     runAnalysis,
@@ -38,6 +40,12 @@ export default function DetectPage() {
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <Badge tone="primary">VIT-B/16 → GRU</Badge>
+          {savedRecord && (
+            <Link to={`/dashboard/history/${savedRecord.id}`} className="ls-btn ls-btn--secondary ls-btn--sm">
+              <CheckCircle2 size={14} color="var(--c-success)" />
+              <span>Saved to History</span>
+            </Link>
+          )}
           {diagnosticResult && (
             <Link to="/dashboard/detect/result" className="ls-btn ls-btn--secondary ls-btn--sm">
               <Maximize2 size={14} />
@@ -46,6 +54,13 @@ export default function DetectPage() {
           )}
         </div>
       </div>
+
+      {persistenceWarning && (
+        <div className="ls-alert ls-alert--warning" role="status">
+          <AlertTriangle size={16} />
+          <span>{persistenceWarning}</span>
+        </div>
+      )}
 
       <BenchmarkBanner />
 

@@ -28,6 +28,8 @@ ALLOWED_USER_ROLES = ("user", "admin")
 ALLOWED_SOURCE_TYPES = ("upload", "sample")
 ALLOWED_IMAGE_ROLES = ("original", "heatmap_overlay", "heatmap_pure")
 ALLOWED_AUTH_TOKEN_PURPOSES = ("email_verification", "password_reset")
+ALLOWED_IMAGE_STORAGE_STATUSES = ("not_retained", "stored", "failed", "pending")
+GRIDFS_BUCKET_NAME = "prediction_images_fs"
 
 # Lowercase, trimmed email pattern (normalized before storage and checked by validator)
 _NORMALIZED_EMAIL_PATTERN = r"^[^@\sA-Z]+@[^@\sA-Z]+\.[^@\sA-Z]+$"
@@ -174,6 +176,12 @@ COLLECTION_VALIDATORS: dict[str, dict] = {
                 "inference_device": {"bsonType": ["string", "null"]},
                 "latency_ms": {"bsonType": ["int", "long", "double", "null"], "minimum": 0},
                 "user_notes": {"bsonType": ["string", "null"]},
+                "image_stored": {"bsonType": "bool"},
+                "image_storage_status": {"enum": list(ALLOWED_IMAGE_STORAGE_STATUSES)},
+                "image_id": {"bsonType": ["objectId", "string", "null"]},
+                "idempotency_key": {"bsonType": ["string", "null"], "maxLength": 128},
+                "explainability_available": {"bsonType": "bool"},
+                "description": {"bsonType": ["string", "null"]},
                 "created_at": {"bsonType": "date"},
             },
         }
@@ -285,6 +293,16 @@ COLLECTION_INDEXES: dict[str, list[IndexModel]] = {
         IndexModel(
             [("user_id", ASCENDING), ("created_at", DESCENDING)],
             name="ix_predictions_user_created",
+        ),
+        IndexModel(
+            [("user_id", ASCENDING), ("predicted_class", ASCENDING), ("created_at", DESCENDING)],
+            name="ix_predictions_user_class_created",
+        ),
+        IndexModel(
+            [("user_id", ASCENDING), ("idempotency_key", ASCENDING)],
+            unique=True,
+            partialFilterExpression={"idempotency_key": {"$type": "string"}},
+            name="uq_predictions_user_idempotency",
         ),
     ],
     COLLECTION_PREDICTION_IMAGES: [

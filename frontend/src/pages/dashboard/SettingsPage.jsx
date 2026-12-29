@@ -166,6 +166,7 @@ export default function SettingsPage() {
                 <div style={{ fontWeight: 500, fontSize: 14 }}>Retain uploaded leaf images</div>
                 <div className="ls-hint">
                   Default is off (<code>store_images: false</code>) to minimize private image retention.
+                  Changing this applies to future predictions only and does not delete previously retained images.
                 </div>
               </div>
               <button

@@ -1,43 +1,133 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, Search, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Eye, Image as ImageIcon, ImageOff, RefreshCw, Search, Trash2 } from 'lucide-react';
 import Badge from '../../components/ui/Badge';
 import Modal from '../../components/ui/Modal';
-import { EmptyState } from '../../components/ui/States';
-import { DEMO_PREDICTIONS } from '../../data/demoData';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States';
+import { apiFetch } from '../../utils/api';
 import { CLASS_ORDER, DISEASE_INFO } from '../../config';
 import { useToast } from '../../context/ToastContext';
 
+const PAGE_SIZE = 12;
+
+function formatUtc(ts) {
+  if (!ts) return '—';
+  return new Date(ts).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+}
+
+function ImageStatusBadge({ row }) {
+  if (row.image_stored) {
+    return (
+      <Badge tone="success">
+        <ImageIcon size={11} style={{ marginRight: 4 }} />
+        Retained
+      </Badge>
+    );
+  }
+  if (row.image_storage_status === 'failed') {
+    return (
+      <Badge tone="error">
+        <ImageOff size={11} style={{ marginRight: 4 }} />
+        Failed
+      </Badge>
+    );
+  }
+  return (
+    <Badge tone="neutral">
+      <ImageOff size={11} style={{ marginRight: 4 }} />
+      Not retained
+    </Badge>
+  );
+}
+
 export default function HistoryPage() {
   const { showToast } = useToast();
-  const [records, setRecords] = useState(DEMO_PREDICTIONS);
+  const [items, setItems] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [page, setPage] = useState(1);
+  const [queryInput, setQueryInput] = useState('');
   const [query, setQuery] = useState('');
   const [classFilter, setClassFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState('newest');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [clearAllOpen, setClearAllOpen] = useState(false);
+  const [mutating, setMutating] = useState(false);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = records.filter((r) => {
-      if (classFilter !== 'ALL' && r.predictedClass !== classFilter) return false;
-      if (!q) return true;
-      return (
-        r.id.toLowerCase().includes(q) ||
-        r.filename.toLowerCase().includes(q) ||
-        r.predictedClass.toLowerCase().includes(q)
-      );
-    });
-    return [...list].sort((a, b) => {
-      if (sortBy === 'confidence') return b.confidence - a.confidence;
-      return b.timestamp.localeCompare(a.timestamp);
-    });
-  }, [records, query, classFilter, sortBy]);
+  const loadHistory = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const params = new URLSearchParams({
+        page: String(page),
+        page_size: String(PAGE_SIZE),
+        sort: sortBy,
+      });
+      if (classFilter !== 'ALL') params.set('predicted_class', classFilter);
+      if (query.trim()) params.set('q', query.trim());
 
-  const confirmDelete = () => {
+      const data = await apiFetch(`/api/predictions?${params.toString()}`);
+      setItems(Array.isArray(data?.items) ? data.items : []);
+      setTotal(Number(data?.total || 0));
+      setTotalPages(Math.max(1, Number(data?.total_pages || 1)));
+    } catch (err) {
+      setError(err.message || 'Unable to load prediction history.');
+    } finally {
+      setLoading(false);
+    }
+  }, [page, sortBy, classFilter, query]);
+
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
+
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    setPage(1);
+    setQuery(queryInput);
+  };
+
+  const confirmDelete = async () => {
     if (!deleteTarget) return;
-    setRecords((prev) => prev.filter((r) => r.id !== deleteTarget.id));
-    showToast(`Removed demo record ${deleteTarget.id} from local preview state.`, 'info');
-    setDeleteTarget(null);
+    setMutating(true);
+    try {
+      const res = await apiFetch(`/api/predictions/${encodeURIComponent(deleteTarget.id)}`, {
+        method: 'DELETE',
+      });
+      if (res.partial_failure) {
+        showToast(res.message || 'Partial cleanup failure; retry deletion.', 'warning');
+      } else {
+        showToast('Prediction record deleted.', 'success');
+      }
+      setDeleteTarget(null);
+      await loadHistory();
+    } catch (err) {
+      showToast(err.message || 'Failed to delete prediction record.', 'error');
+    } finally {
+      setMutating(false);
+    }
+  };
+
+  const confirmClearAll = async () => {
+    setMutating(true);
+    try {
+      const res = await apiFetch('/api/predictions', { method: 'DELETE' });
+      showToast(
+        res.partial_failure
+          ? res.message
+          : `Deleted ${res.predictions_deleted} record(s) and ${res.images_deleted} stored image(s).`,
+        res.partial_failure ? 'warning' : 'success'
+      );
+      setClearAllOpen(false);
+      setPage(1);
+      await loadHistory();
+    } catch (err) {
+      showToast(err.message || 'Failed to clear prediction history.', 'error');
+    } finally {
+      setMutating(false);
+    }
   };
 
   return (
@@ -47,29 +137,43 @@ export default function HistoryPage() {
           <span className="ls-mono-label">SPECIMEN LOG</span>
           <h1 className="ls-page-title" style={{ marginTop: 4 }}>Prediction History</h1>
           <p className="ls-page-sub">
-            Illustrative history records showing search, class filtering, and deletion confirmation. MongoDB persistence connects in a later phase.
+            Your saved rice leaf classifications stored privately in MongoDB Atlas.
           </p>
         </div>
-        <Badge tone="warning">DEMO DATA — ILLUSTRATIVE ONLY</Badge>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="ls-btn ls-btn--secondary ls-btn--sm" onClick={loadHistory} disabled={loading}>
+            <RefreshCw size={14} />
+            Refresh
+          </button>
+          {total > 0 && (
+            <button type="button" className="ls-btn ls-btn--destructive ls-btn--sm" onClick={() => setClearAllOpen(true)}>
+              <Trash2 size={14} />
+              Clear History
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="ls-card ls-card--tight ls-toolbar">
-        <div className="ls-toolbar__group">
-          <div className="ls-input-wrap" style={{ flex: 1, minWidth: 220, maxWidth: 360 }}>
+        <form onSubmit={handleSearchSubmit} className="ls-toolbar__group" style={{ flexWrap: 'wrap' }}>
+          <div className="ls-input-wrap" style={{ flex: 1, minWidth: 220, maxWidth: 320 }}>
             <span className="ls-input-icon"><Search size={16} /></span>
             <input
               type="search"
               className="ls-input ls-input--with-icon"
-              placeholder="Search ID, filename, or class…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search filename…"
+              value={queryInput}
+              onChange={(e) => setQueryInput(e.target.value)}
             />
           </div>
           <select
             className="ls-select"
             style={{ width: 'auto', minWidth: 165 }}
             value={classFilter}
-            onChange={(e) => setClassFilter(e.target.value)}
+            onChange={(e) => {
+              setPage(1);
+              setClassFilter(e.target.value);
+            }}
             aria-label="Filter by disease class"
           >
             <option value="ALL">All 4 classes</option>
@@ -79,33 +183,57 @@ export default function HistoryPage() {
           </select>
           <select
             className="ls-select"
-            style={{ width: 'auto', minWidth: 150 }}
+            style={{ width: 'auto', minWidth: 170 }}
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
+            onChange={(e) => {
+              setPage(1);
+              setSortBy(e.target.value);
+            }}
             aria-label="Sort records"
           >
             <option value="newest">Sort: Newest</option>
-            <option value="confidence">Sort: Confidence</option>
+            <option value="oldest">Sort: Oldest</option>
+            <option value="confidence_desc">Confidence: High → Low</option>
+            <option value="confidence_asc">Confidence: Low → High</option>
           </select>
-        </div>
-        <Badge>{filtered.length} SHOWN</Badge>
+          <button type="submit" className="ls-btn ls-btn--secondary ls-btn--sm">
+            Apply
+          </button>
+        </form>
+        <Badge tone="primary">{total} TOTAL</Badge>
       </div>
 
-      {filtered.length === 0 ? (
+      {loading ? (
+        <LoadingState label="Loading prediction history..." />
+      ) : error ? (
+        <ErrorState title="Unable to load prediction history" description={error} onRetry={loadHistory} />
+      ) : items.length === 0 ? (
         <EmptyState
-          title="No matching specimens found"
-          description="Adjust your search query or disease filter to inspect demo records."
+          title={query || classFilter !== 'ALL' ? 'No matching specimens found' : 'No saved predictions yet'}
+          description={
+            query || classFilter !== 'ALL'
+              ? 'Adjust your search query or disease filter to see other saved predictions.'
+              : 'Analyze a rice leaf image in the Detection Workspace to start your history.'
+          }
           action={
-            <button
-              type="button"
-              className="ls-btn ls-btn--secondary ls-btn--sm"
-              onClick={() => {
-                setQuery('');
-                setClassFilter('ALL');
-              }}
-            >
-              Clear Filters
-            </button>
+            query || classFilter !== 'ALL' ? (
+              <button
+                type="button"
+                className="ls-btn ls-btn--secondary ls-btn--sm"
+                onClick={() => {
+                  setQueryInput('');
+                  setQuery('');
+                  setClassFilter('ALL');
+                  setPage(1);
+                }}
+              >
+                Clear Filters
+              </button>
+            ) : (
+              <Link to="/dashboard/detect" className="ls-btn ls-btn--primary ls-btn--sm">
+                Open Detection Lab
+              </Link>
+            )
           }
         />
       ) : (
@@ -114,38 +242,40 @@ export default function HistoryPage() {
             <table className="ls-table">
               <thead>
                 <tr>
-                  <th>Specimen ID</th>
                   <th>Filename</th>
                   <th>Predicted Class</th>
                   <th>Confidence</th>
-                  <th>Source</th>
+                  <th>Image</th>
                   <th>Timestamp</th>
                   <th className="ls-text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((row) => {
-                  const info = DISEASE_INFO[row.predictedClass];
+                {items.map((row) => {
+                  const info = DISEASE_INFO[row.predicted_class];
                   return (
                     <tr key={row.id}>
-                      <td className="font-mono tabular-nums" style={{ fontWeight: 500 }}>
+                      <td className="font-mono" style={{ fontSize: 12, fontWeight: 500 }}>
                         <Link to={`/dashboard/history/${row.id}`} style={{ color: 'var(--c-primary)' }}>
-                          {row.id}
+                          {row.original_filename || row.id.slice(-8)}
                         </Link>
                       </td>
-                      <td className="font-mono" style={{ fontSize: 12 }}>{row.filename}</td>
                       <td>
-                        <Badge tone={info?.severityTone || 'neutral'}>{info?.displayName || row.predictedClass}</Badge>
+                        <Badge tone={info?.severityTone || 'neutral'}>
+                          {info?.displayName || row.predicted_class}
+                        </Badge>
                       </td>
                       <td className="font-mono tabular-nums">{(row.confidence * 100).toFixed(1)}%</td>
-                      <td><Badge>{row.sourceType}</Badge></td>
-                      <td className="font-mono tabular-nums ls-muted" style={{ fontSize: 12 }}>{row.timestamp}</td>
+                      <td><ImageStatusBadge row={row} /></td>
+                      <td className="font-mono tabular-nums ls-muted" style={{ fontSize: 12 }}>
+                        {formatUtc(row.created_at)}
+                      </td>
                       <td className="ls-text-right">
                         <div style={{ display: 'inline-flex', gap: 6 }}>
                           <Link
                             to={`/dashboard/history/${row.id}`}
                             className="ls-btn ls-btn--icon ls-btn--sm"
-                            aria-label={`Inspect ${row.id}`}
+                            aria-label={`Inspect ${row.original_filename || row.id}`}
                           >
                             <Eye size={14} />
                           </Link>
@@ -153,7 +283,7 @@ export default function HistoryPage() {
                             type="button"
                             className="ls-btn ls-btn--icon ls-btn--sm"
                             onClick={() => setDeleteTarget(row)}
-                            aria-label={`Delete ${row.id}`}
+                            aria-label={`Delete ${row.original_filename || row.id}`}
                           >
                             <Trash2 size={14} color="var(--c-error)" />
                           </button>
@@ -167,21 +297,21 @@ export default function HistoryPage() {
           </div>
 
           <div className="ls-mobile-cards">
-            {filtered.map((row) => {
-              const info = DISEASE_INFO[row.predictedClass];
+            {items.map((row) => {
+              const info = DISEASE_INFO[row.predicted_class];
               return (
                 <article key={`m-${row.id}`} className="ls-card ls-card--tight" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <Link to={`/dashboard/history/${row.id}`} className="font-mono" style={{ fontWeight: 600, color: 'var(--c-primary)' }}>
-                      {row.id}
+                    <Link to={`/dashboard/history/${row.id}`} className="font-mono" style={{ fontWeight: 600, color: 'var(--c-primary)', fontSize: 13 }}>
+                      {row.original_filename || row.id.slice(-8)}
                     </Link>
-                    <Badge tone={info?.severityTone || 'neutral'}>{info?.displayName || row.predictedClass}</Badge>
+                    <Badge tone={info?.severityTone || 'neutral'}>{info?.displayName || row.predicted_class}</Badge>
                   </div>
-                  <div className="font-mono ls-muted" style={{ fontSize: 12 }}>{row.filename}</div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
                     <span className="font-mono tabular-nums">Conf: {(row.confidence * 100).toFixed(1)}%</span>
-                    <span className="font-mono ls-muted">{row.timestamp}</span>
+                    <ImageStatusBadge row={row} />
                   </div>
+                  <div className="font-mono ls-muted" style={{ fontSize: 11 }}>{formatUtc(row.created_at)}</div>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <Link to={`/dashboard/history/${row.id}`} className="ls-btn ls-btn--secondary ls-btn--sm" style={{ flex: 1 }}>
                       View Detail
@@ -194,26 +324,73 @@ export default function HistoryPage() {
               );
             })}
           </div>
+
+          {totalPages > 1 && (
+            <div className="ls-toolbar" style={{ marginTop: 4 }}>
+              <span className="ls-mono-label">PAGE {page} OF {totalPages}</span>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="ls-btn ls-btn--secondary ls-btn--sm"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  <ChevronLeft size={14} />
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  className="ls-btn ls-btn--secondary ls-btn--sm"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Next
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+          )}
         </>
       )}
 
       <Modal
         open={Boolean(deleteTarget)}
-        title="Delete demo prediction record?"
+        title="Delete prediction record?"
         onClose={() => setDeleteTarget(null)}
         footer={
           <>
-            <button type="button" className="ls-btn ls-btn--secondary ls-btn--sm" onClick={() => setDeleteTarget(null)}>
+            <button type="button" className="ls-btn ls-btn--secondary ls-btn--sm" onClick={() => setDeleteTarget(null)} disabled={mutating}>
               Cancel
             </button>
-            <button type="button" className="ls-btn ls-btn--destructive ls-btn--sm" onClick={confirmDelete}>
-              Remove Record
+            <button type="button" className="ls-btn ls-btn--destructive ls-btn--sm" onClick={confirmDelete} disabled={mutating}>
+              {mutating ? 'Deleting…' : 'Delete Record'}
             </button>
           </>
         }
       >
         <p style={{ margin: 0, fontSize: 14, color: 'var(--c-text-variant)' }}>
-          This removes <strong>{deleteTarget?.id}</strong> from the local UI preview list only. No database record is modified.
+          Permanently delete <strong>{deleteTarget?.original_filename || deleteTarget?.id}</strong>
+          {deleteTarget?.image_stored ? ' and its stored GridFS image?' : '?'}
+        </p>
+      </Modal>
+
+      <Modal
+        open={clearAllOpen}
+        title="Clear all prediction history?"
+        onClose={() => setClearAllOpen(false)}
+        footer={
+          <>
+            <button type="button" className="ls-btn ls-btn--secondary ls-btn--sm" onClick={() => setClearAllOpen(false)} disabled={mutating}>
+              Cancel
+            </button>
+            <button type="button" className="ls-btn ls-btn--destructive ls-btn--sm" onClick={confirmClearAll} disabled={mutating}>
+              {mutating ? 'Deleting…' : 'Delete All Records'}
+            </button>
+          </>
+        }
+      >
+        <p style={{ margin: 0, fontSize: 14, color: 'var(--c-text-variant)' }}>
+          This permanently deletes all <strong>{total}</strong> of your saved prediction records and any associated stored images. This action cannot be undone.
         </p>
       </Modal>
     </>

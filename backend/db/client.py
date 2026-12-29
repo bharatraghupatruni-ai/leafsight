@@ -20,6 +20,7 @@ from .schemas import (
     COLLECTION_PREDICTIONS,
     COLLECTION_REFRESH_SESSIONS,
     COLLECTION_USERS,
+    GRIDFS_BUCKET_NAME,
 )
 
 logger = logging.getLogger("leafsight.db")
@@ -174,6 +175,13 @@ def get_refresh_sessions_collection() -> AsyncCollection:
 
 def get_auth_tokens_collection() -> AsyncCollection:
     return get_collection(COLLECTION_AUTH_TOKENS)
+
+
+def get_gridfs_bucket(bucket_name: str = GRIDFS_BUCKET_NAME):
+    """Return an AsyncGridFSBucket bound to the active application MongoDB database."""
+    from gridfs.asynchronous.grid_file import AsyncGridFSBucket
+
+    return AsyncGridFSBucket(get_db(), bucket_name=bucket_name)
 
 
 async def check_db_health() -> dict[str, Any]:

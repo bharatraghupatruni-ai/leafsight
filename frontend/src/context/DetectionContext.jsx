@@ -1,5 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { API_BASE_URL } from '../config';
+import { apiFetch } from '../utils/api';
+import { useAuth } from './AuthContext';
 
 const ALLOWED_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.bmp']);
 const ALLOWED_MIME_TYPES = new Set([
@@ -28,9 +30,17 @@ function formatSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function makeIdempotencyKey() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
 const DetectionContext = createContext(null);
 
 export function DetectionProvider({ children }) {
+  const { isAuthenticated, serviceStatus } = useAuth();
   const [backendStatus, setBackendStatus] = useState({
     status: 'checking',
     model_loaded: false,
@@ -44,11 +54,14 @@ export function DetectionProvider({ children }) {
   const [groundTruth, setGroundTruth] = useState(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [diagnosticResult, setDiagnosticResult] = useState(null);
+  const [savedRecord, setSavedRecord] = useState(null);
+  const [persistenceWarning, setPersistenceWarning] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [loadedClasses, setLoadedClasses] = useState([]);
 
   const activeFileRef = useRef(null);
   const previewUrlRef = useRef(null);
+  const imageSourceRef = useRef(null);
   const abortControllerRef = useRef(null);
   const requestIdRef = useRef(0);
   const isAnalyzingRef = useRef(false);
@@ -101,7 +114,7 @@ export function DetectionProvider({ children }) {
   }, []);
 
   const runAnalysis = useCallback(
-    async (fileToAnalyze) => {
+    async (fileToAnalyze, sourceOverride = null) => {
       const file = fileToAnalyze || activeFileRef.current;
       if (!file) return;
 
@@ -114,28 +127,47 @@ export function DetectionProvider({ children }) {
       setIsAnalyzing(true);
       setErrorMessage('');
       setDiagnosticResult(null);
+      setSavedRecord(null);
+      setPersistenceWarning('');
+
+      const activeSource = sourceOverride || imageSourceRef.current || 'EXTERNAL IMAGE';
+      const sourceType = activeSource === 'VERIFIED TEST SAMPLE' ? 'sample' : 'upload';
+      const shouldPersist = isAuthenticated && serviceStatus.db_connected;
 
       try {
         const fd = new FormData();
         fd.append('file', file);
 
-        const res = await fetch(`${API_BASE_URL}/api/explain`, {
-          method: 'POST',
-          body: fd,
-          signal: controller.signal,
-        });
-
-        if (requestId !== requestIdRef.current) return;
-
-        if (!res.ok) {
-          const err = await res.json().catch(() => null);
-          if (requestId !== requestIdRef.current) return;
-          throw new Error(err?.detail || 'Inference and explainability failed on server.');
+        let data;
+        if (shouldPersist) {
+          fd.append('source_type', sourceType);
+          fd.append('idempotency_key', makeIdempotencyKey());
+          data = await apiFetch('/api/predictions', {
+            method: 'POST',
+            body: fd,
+            signal: controller.signal,
+          });
+        } else {
+          const res = await fetch(`${API_BASE_URL}/api/explain`, {
+            method: 'POST',
+            body: fd,
+            signal: controller.signal,
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => null);
+            throw new Error(err?.detail || 'Inference and explainability failed on server.');
+          }
+          data = await res.json();
         }
 
-        const data = await res.json();
         if (requestId !== requestIdRef.current) return;
         setDiagnosticResult(data);
+        if (data?.record) {
+          setSavedRecord(data.record);
+        }
+        if (data?.persistence_warning) {
+          setPersistenceWarning(data.persistence_warning);
+        }
       } catch (err) {
         if (err?.name === 'AbortError' || requestId !== requestIdRef.current) return;
         setErrorMessage(err.message || 'Unable to analyze image. Verify the backend server is running.');
@@ -147,7 +179,7 @@ export function DetectionProvider({ children }) {
         }
       }
     },
-    [cancelActiveRequest]
+    [cancelActiveRequest, isAuthenticated, serviceStatus.db_connected]
   );
 
   const handleFileSelect = useCallback(
@@ -165,9 +197,12 @@ export function DetectionProvider({ children }) {
       setErrorMessage('');
       setSelectedFile(file);
       activeFileRef.current = file;
+      imageSourceRef.current = source;
       setImageSource(source);
       setGroundTruth(gt);
       setDiagnosticResult(null);
+      setSavedRecord(null);
+      setPersistenceWarning('');
 
       revokePreviewUrl();
       const url = URL.createObjectURL(file);
@@ -186,7 +221,7 @@ export function DetectionProvider({ children }) {
       img.src = url;
 
       if (autoAnalyze) {
-        runAnalysis(file);
+        runAnalysis(file, source);
       }
     },
     [cancelActiveRequest, revokePreviewUrl, runAnalysis]
@@ -199,11 +234,14 @@ export function DetectionProvider({ children }) {
     revokePreviewUrl();
     setSelectedFile(null);
     activeFileRef.current = null;
+    imageSourceRef.current = null;
     setPreviewUrl(null);
     setImageMeta({ width: 0, height: 0, size: '' });
     setImageSource(null);
     setGroundTruth(null);
     setDiagnosticResult(null);
+    setSavedRecord(null);
+    setPersistenceWarning('');
     setErrorMessage('');
   }, [cancelActiveRequest, revokePreviewUrl]);
 
@@ -273,6 +311,8 @@ export function DetectionProvider({ children }) {
         groundTruth,
         isAnalyzing,
         diagnosticResult,
+        savedRecord,
+        persistenceWarning,
         errorMessage,
         loadedClasses,
         setLoadedClasses,
