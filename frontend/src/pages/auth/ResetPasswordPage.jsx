@@ -1,54 +1,95 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { CheckCircle2, Info } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { AlertCircle, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import Badge from '../../components/ui/Badge';
+import { useAuth } from '../../context/AuthContext';
 
 export default function ResetPasswordPage() {
-  const [mode, setMode] = useState('form');
+  const { resetPassword } = useAuth();
+  const [searchParams] = useSearchParams();
+  const token = (searchParams.get('token') || '').trim();
+
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState({});
+  const [formError, setFormError] = useState('');
+  const [done, setDone] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const errs = {};
-    if (password.length < 8) errs.password = 'Use at least 8 characters.';
+    if (password.length < 8) {
+      errs.password = 'Use at least 8 characters.';
+    } else if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+      errs.password = 'Include at least one letter and one number.';
+    }
     if (confirm !== password) errs.confirm = 'Passwords do not match.';
     setErrors(errs);
-    if (Object.keys(errs).length === 0) {
-      setMode('confirmed');
+    if (Object.keys(errs).length > 0) return;
+
+    setSubmitting(true);
+    setFormError('');
+    try {
+      await resetPassword({ token, newPassword: password, confirmPassword: confirm });
+      setDone(true);
+    } catch (err) {
+      setFormError(err.message || 'Unable to reset password.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  return (
-    <div className="ls-auth-card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
-        <Badge tone="neutral">UI PREVIEW · PHASE 2</Badge>
-        <div className="ls-tabs" role="tablist" aria-label="Preview state">
-          <button type="button" role="tab" aria-selected={mode === 'form'} className={`ls-tab ${mode === 'form' ? 'active' : ''}`} onClick={() => setMode('form')}>
-            Form
-          </button>
-          <button type="button" role="tab" aria-selected={mode === 'confirmed'} className={`ls-tab ${mode === 'confirmed' ? 'active' : ''}`} onClick={() => setMode('confirmed')}>
-            Confirmation
-          </button>
+  if (!token) {
+    return (
+      <div className="ls-auth-card">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, alignItems: 'center', textAlign: 'center' }}>
+          <div className="ls-state__icon" style={{ color: 'var(--c-warning)', borderColor: 'var(--c-warning-border)', background: 'var(--c-warning-bg)' }}>
+            <AlertTriangle size={20} />
+          </div>
+          <h1 className="ls-page-title">Reset link missing</h1>
+          <p className="ls-page-sub">
+            Open the password reset link from your email, or request a new link below.
+          </p>
+          <Link to="/forgot-password" className="ls-btn ls-btn--primary ls-btn--block">
+            Request Reset Link
+          </Link>
         </div>
       </div>
+    );
+  }
 
-      {mode === 'form' ? (
+  return (
+    <div className="ls-auth-card">
+      <div style={{ marginBottom: 14 }}>
+        <Badge tone="primary">PASSWORD RECOVERY</Badge>
+      </div>
+
+      {!done ? (
         <>
           <h1 className="ls-page-title">Set a new password</h1>
           <p className="ls-page-sub" style={{ marginBottom: 18 }}>
-            Choose a strong password for your LEAFSIGHT account.
+            Choose a strong password. All active sessions will be signed out after reset.
           </p>
+
+          {formError && (
+            <div className="ls-alert ls-alert--error" role="alert" style={{ marginBottom: 14 }}>
+              <AlertCircle size={16} />
+              <span>{formError}</span>
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <label className="ls-field">
               <span className="ls-label">New password</span>
               <input
                 type="password"
                 className={`ls-input ${errors.password ? 'ls-input--error' : ''}`}
-                placeholder="Minimum 8 characters"
+                placeholder="Min 8 chars, letter & number"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                autoComplete="new-password"
+                disabled={submitting}
               />
               {errors.password && <span className="ls-field-error" role="alert">{errors.password}</span>}
             </label>
@@ -60,11 +101,13 @@ export default function ResetPasswordPage() {
                 placeholder="Re-enter password"
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
+                autoComplete="new-password"
+                disabled={submitting}
               />
               {errors.confirm && <span className="ls-field-error" role="alert">{errors.confirm}</span>}
             </label>
-            <button type="submit" className="ls-btn ls-btn--primary ls-btn--block">
-              Update Password
+            <button type="submit" className="ls-btn ls-btn--primary ls-btn--block" disabled={submitting}>
+              {submitting ? 'Updating Password…' : 'Update Password'}
             </button>
           </form>
         </>
@@ -74,10 +117,9 @@ export default function ResetPasswordPage() {
             <CheckCircle2 size={20} />
           </div>
           <h1 className="ls-page-title">Password reset complete</h1>
-          <div className="ls-alert ls-alert--info" style={{ textAlign: 'left', fontSize: 12 }}>
-            <Info size={15} />
-            <span>Preview state only — no backend password update was performed.</span>
-          </div>
+          <p className="ls-page-sub">
+            Your password has been updated and previous sessions have been revoked.
+          </p>
           <Link to="/login" className="ls-btn ls-btn--primary ls-btn--block">
             Continue to Sign In
           </Link>

@@ -239,9 +239,9 @@ class TestMongoDBFoundationOffline(unittest.IsolatedAsyncioTestCase):
         summary = await initialize_database_foundation(mock_db)
         self.assertEqual(set(summary["collections"]), set(ALL_COLLECTIONS))
         self.assertEqual(summary["diseases_seeded"], 4)
-        # users existed -> collMod; other 4 created
+        # users existed -> collMod; other 6 created (including refresh_sessions & auth_tokens)
         mock_db.command.assert_awaited_once()
-        self.assertEqual(mock_db.create_collection.await_count, 4)
+        self.assertEqual(mock_db.create_collection.await_count, 6)
         self.assertEqual(mock_cols[COLLECTION_DISEASES].update_one.await_count, 4)
 
         # Confirm UTC timestamp written on every disease seed call

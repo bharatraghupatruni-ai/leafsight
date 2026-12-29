@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeftRight,
   BookOpen,
   History,
+  LogOut,
   Menu,
   ReceiptText,
   Settings,
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react';
 import BrandMark from '../components/ui/BrandMark';
 import Badge from '../components/ui/Badge';
-import { DEMO_ADMIN } from '../data/demoData';
+import { useAuth } from '../context/AuthContext';
 
 const ADMIN_NAV = [
   { to: '/admin', label: 'Overview', icon: ShieldCheck, end: true },
@@ -31,7 +32,16 @@ const TITLES = {
   '/admin/activity': 'Activity Audit Log',
 };
 
-function AdminSidebarContent({ onNavigate }) {
+function getInitials(name, email) {
+  const src = (name || email || 'AD').trim();
+  const parts = src.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
+  return src.slice(0, 2).toUpperCase();
+}
+
+function AdminSidebarContent({ onNavigate, user, onLogout }) {
   return (
     <>
       <div className="ls-sidebar__brand">
@@ -66,12 +76,24 @@ function AdminSidebarContent({ onNavigate }) {
           <span className="ls-sidebar__label">Researcher View</span>
         </Link>
         <div className="ls-user-chip">
-          <span className="ls-avatar">{DEMO_ADMIN.initials}</span>
+          <span className="ls-avatar">{getInitials(user?.full_name, user?.email)}</span>
           <span className="ls-user-chip__meta">
-            <span className="ls-user-chip__name">{DEMO_ADMIN.fullName}</span>
-            <span className="ls-user-chip__email">Demo Preview Only</span>
+            <span className="ls-user-chip__name">{user?.full_name || 'Administrator'}</span>
+            <span className="ls-user-chip__email">{user?.email || ''}</span>
           </span>
         </div>
+        <button
+          type="button"
+          className="ls-nav-item"
+          onClick={() => {
+            if (onNavigate) onNavigate();
+            onLogout();
+          }}
+          style={{ width: '100%', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left' }}
+        >
+          <LogOut size={17} style={{ flexShrink: 0 }} />
+          <span className="ls-sidebar__label">Sign Out</span>
+        </button>
       </div>
     </>
   );
@@ -80,12 +102,19 @@ function AdminSidebarContent({ onNavigate }) {
 export default function AdminLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
   const title = TITLES[pathname] || 'Admin Console';
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login', { replace: true });
+  };
 
   return (
     <div className="ls-app-shell">
       <aside className="ls-sidebar" aria-label="Admin sidebar">
-        <AdminSidebarContent />
+        <AdminSidebarContent user={user} onLogout={handleLogout} />
       </aside>
 
       {drawerOpen && (
@@ -109,7 +138,11 @@ export default function AdminLayout() {
                 <X size={16} />
               </button>
             </div>
-            <AdminSidebarContent onNavigate={() => setDrawerOpen(false)} />
+            <AdminSidebarContent
+              user={user}
+              onLogout={handleLogout}
+              onNavigate={() => setDrawerOpen(false)}
+            />
           </div>
         </div>
       )}
@@ -132,8 +165,8 @@ export default function AdminLayout() {
             </nav>
           </div>
           <div className="ls-topbar__right">
-            <Badge tone="warning" className="ls-hide-mobile">
-              DEMO DATA — ILLUSTRATIVE ONLY
+            <Badge tone="primary" className="ls-hide-mobile">
+              VERIFIED ADMIN SESSION
             </Badge>
             <Link to="/admin/users" className="ls-btn ls-btn--secondary ls-btn--sm">
               <Users size={14} />

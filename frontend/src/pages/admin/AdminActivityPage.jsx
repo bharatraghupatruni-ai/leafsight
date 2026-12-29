@@ -1,29 +1,48 @@
-import React, { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshCw, Search } from 'lucide-react';
 import Badge from '../../components/ui/Badge';
-import { EmptyState, ErrorState } from '../../components/ui/States';
-import { DEMO_AUDIT_LOGS } from '../../data/demoData';
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States';
+import { apiFetch } from '../../utils/api';
 
-const TYPES = ['ALL', 'disease', 'user', 'service'];
+const TYPES = ['ALL', 'user', 'disease', 'service'];
 
 export default function AdminActivityPage() {
+  const [events, setEvents] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [targetType, setTargetType] = useState('ALL');
-  const [simulateError, setSimulateError] = useState(false);
+
+  const loadActivity = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await apiFetch('/api/admin/activity');
+      setEvents(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(err.message || 'Unable to load activity audit log.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadActivity();
+  }, [loadActivity]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return DEMO_AUDIT_LOGS.filter((evt) => {
-      if (targetType !== 'ALL' && evt.targetType !== targetType) return false;
+    return events.filter((evt) => {
+      if (targetType !== 'ALL' && evt.target_type !== targetType) return false;
       if (!q) return true;
       return (
-        evt.id.toLowerCase().includes(q) ||
-        evt.actor.toLowerCase().includes(q) ||
-        evt.action.toLowerCase().includes(q) ||
-        evt.summary.toLowerCase().includes(q)
+        (evt.id || '').toLowerCase().includes(q) ||
+        (evt.admin_id || '').toLowerCase().includes(q) ||
+        (evt.action || '').toLowerCase().includes(q) ||
+        (evt.target_id || '').toLowerCase().includes(q)
       );
     });
-  }, [query, targetType]);
+  }, [events, query, targetType]);
 
   return (
     <>
@@ -31,10 +50,11 @@ export default function AdminActivityPage() {
         <div>
           <span className="ls-mono-label">IMMUTABLE AUDIT LOG</span>
           <h1 className="ls-page-title" style={{ marginTop: 4 }}>System Activity &amp; Security Audit</h1>
-          <p className="ls-page-sub">Append-only audit stream preview matching the MongoDB `admin_activity` schema.</p>
+          <p className="ls-page-sub">Append-only audit stream stored in MongoDB <code>admin_activity</code>.</p>
         </div>
-        <button type="button" className="ls-btn ls-btn--secondary ls-btn--sm" onClick={() => setSimulateError((v) => !v)}>
-          {simulateError ? 'Restore Stream' : 'Preview Unavailable State'}
+        <button type="button" className="ls-btn ls-btn--secondary ls-btn--sm" onClick={loadActivity} disabled={loading}>
+          <RefreshCw size={14} />
+          Refresh
         </button>
       </div>
 
@@ -45,7 +65,7 @@ export default function AdminActivityPage() {
             <input
               type="search"
               className="ls-input ls-input--with-icon"
-              placeholder="Search event, actor, or action…"
+              placeholder="Search event, actor ID, or action…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -65,19 +85,17 @@ export default function AdminActivityPage() {
             ))}
           </div>
         </div>
-        <Badge tone="warning">{filtered.length} DEMO EVENTS</Badge>
+        <Badge tone="primary">{filtered.length} EVENTS</Badge>
       </div>
 
-      {simulateError ? (
-        <ErrorState
-          title="Audit log stream unavailable"
-          description="Simulated error state preview. Live audit records will stream from MongoDB admin_activity."
-          onRetry={() => setSimulateError(false)}
-        />
+      {loading ? (
+        <LoadingState label="Loading audit stream..." />
+      ) : error ? (
+        <ErrorState title="Audit log stream unavailable" description={error} onRetry={loadActivity} />
       ) : filtered.length === 0 ? (
         <EmptyState
           title="No audit events match filter"
-          description="Reset your search or target filter to inspect sample events."
+          description="Administrative actions will appear here as append-only records."
           action={
             <button type="button" className="ls-btn ls-btn--secondary ls-btn--sm" onClick={() => { setQuery(''); setTargetType('ALL'); }}>
               Clear Filters
@@ -90,22 +108,26 @@ export default function AdminActivityPage() {
             <thead>
               <tr>
                 <th>Event ID</th>
-                <th>Actor</th>
+                <th>Admin ID</th>
                 <th>Action</th>
                 <th>Target</th>
-                <th>Summary</th>
+                <th>Metadata</th>
                 <th className="ls-text-right">Timestamp</th>
               </tr>
             </thead>
             <tbody>
               {filtered.map((evt) => (
                 <tr key={evt.id}>
-                  <td className="font-mono tabular-nums">{evt.id}</td>
-                  <td>{evt.actor}</td>
+                  <td className="font-mono tabular-nums" style={{ fontSize: 12 }}>{evt.id}</td>
+                  <td className="font-mono" style={{ fontSize: 12 }}>{evt.admin_id}</td>
                   <td className="font-mono" style={{ fontSize: 12, color: 'var(--c-primary)' }}>{evt.action}</td>
-                  <td><Badge>{evt.targetType}: {evt.targetId}</Badge></td>
-                  <td style={{ fontSize: 13, color: 'var(--c-text-variant)' }}>{evt.summary}</td>
-                  <td className="ls-text-right font-mono tabular-nums ls-muted" style={{ fontSize: 12 }}>{evt.timestamp}</td>
+                  <td><Badge>{evt.target_type || 'system'}: {evt.target_id || '—'}</Badge></td>
+                  <td className="font-mono" style={{ fontSize: 11, color: 'var(--c-text-variant)' }}>
+                    {JSON.stringify(evt.metadata || {})}
+                  </td>
+                  <td className="ls-text-right font-mono tabular-nums ls-muted" style={{ fontSize: 12 }}>
+                    {evt.created_at ? new Date(evt.created_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : '—'}
+                  </td>
                 </tr>
               ))}
             </tbody>

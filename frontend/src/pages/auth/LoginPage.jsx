@@ -1,16 +1,32 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Eye, EyeOff, Info } from 'lucide-react';
 import Badge from '../../components/ui/Badge';
+import { getSafeRedirectPath, useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 
 export default function LoginPage() {
+  const { login, isAuthenticated, serviceStatus } = useAuth();
+  const { showToast } = useToast();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const nextPath = getSafeRedirectPath(searchParams.get('next'), '/dashboard');
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  if (isAuthenticated) {
+    return <Navigate to={nextPath} replace />;
+  }
+
+  const backendUnavailable =
+    serviceStatus.checked && (!serviceStatus.auth_configured || !serviceStatus.db_connected);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const errs = {};
     if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
@@ -24,18 +40,39 @@ export default function LoginPage() {
       setFormError('');
       return;
     }
-    setFormError(
-      'Authentication backend is not yet connected (Phase 3). No session was created and no credentials were transmitted.'
-    );
+
+    setSubmitting(true);
+    setFormError('');
+    try {
+      await login({ email: email.trim(), password });
+      showToast('Signed in successfully.', 'success');
+      navigate(nextPath, { replace: true });
+    } catch (err) {
+      setFormError(err.message || 'Unable to sign in.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div className="ls-auth-card">
       <div style={{ marginBottom: 20 }}>
-        <Badge tone="neutral">UI PREVIEW · PHASE 2</Badge>
+        <Badge tone={backendUnavailable ? 'warning' : 'primary'}>
+          {backendUnavailable ? 'AUTH SERVICE NOT CONFIGURED' : 'SECURE SIGN IN'}
+        </Badge>
         <h1 className="ls-page-title" style={{ marginTop: 10 }}>Sign in to LEAFSIGHT</h1>
         <p className="ls-page-sub">Access your specimen workspace and prediction history.</p>
       </div>
+
+      {backendUnavailable && (
+        <div className="ls-alert ls-alert--info" role="status" style={{ marginBottom: 16, fontSize: 12 }}>
+          <Info size={15} />
+          <span>
+            Live authentication requires <code>MONGODB_URI</code> and <code>JWT_SECRET_KEY</code> to
+            be configured on the FastAPI server.
+          </span>
+        </div>
+      )}
 
       {formError && (
         <div className="ls-alert ls-alert--error" role="alert" style={{ marginBottom: 16 }}>
@@ -55,6 +92,7 @@ export default function LoginPage() {
             onChange={(e) => setEmail(e.target.value)}
             autoComplete="email"
             aria-invalid={Boolean(fieldErrors.email)}
+            disabled={submitting}
           />
           {fieldErrors.email && <span className="ls-field-error" role="alert">{fieldErrors.email}</span>}
         </label>
@@ -75,6 +113,7 @@ export default function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
               aria-invalid={Boolean(fieldErrors.password)}
+              disabled={submitting}
             />
             <button
               type="button"
@@ -88,22 +127,23 @@ export default function LoginPage() {
           {fieldErrors.password && <span className="ls-field-error" role="alert">{fieldErrors.password}</span>}
         </label>
 
-        <button type="submit" className="ls-btn ls-btn--primary ls-btn--block" style={{ marginTop: 4 }}>
-          Sign In
+        <button
+          type="submit"
+          className="ls-btn ls-btn--primary ls-btn--block"
+          style={{ marginTop: 4 }}
+          disabled={submitting}
+        >
+          {submitting ? 'Signing in…' : 'Sign In'}
         </button>
       </form>
 
-      <div className="ls-alert ls-alert--info" style={{ marginTop: 16, fontSize: 12 }}>
-        <Info size={15} />
-        <span>
-          Want to try the live ML model now?{' '}
-          <Link to="/dashboard/detect" style={{ color: 'var(--c-primary)', fontWeight: 600 }}>
-            Open Detection Lab
-          </Link>
-        </span>
-      </div>
-
       <p style={{ margin: '18px 0 0', textAlign: 'center', fontSize: 13, color: 'var(--c-text-variant)' }}>
+        Need to verify your email?{' '}
+        <Link to="/verify-email" style={{ color: 'var(--c-primary)', fontWeight: 600 }}>
+          Resend verification
+        </Link>
+      </p>
+      <p style={{ margin: '10px 0 0', textAlign: 'center', fontSize: 13, color: 'var(--c-text-variant)' }}>
         No account yet?{' '}
         <Link to="/register" style={{ color: 'var(--c-primary)', fontWeight: 600 }}>
           Create account

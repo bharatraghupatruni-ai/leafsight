@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { LogOut, Menu, X } from 'lucide-react';
 import BrandMark from '../components/ui/BrandMark';
+import { useAuth } from '../context/AuthContext';
 
 const NAV_LINKS = [
   { label: 'Product', to: '/' },
@@ -12,6 +13,14 @@ const NAV_LINKS = [
 
 export default function PublicLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const { isAuthenticated, isAdmin, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    setDrawerOpen(false);
+    await logout();
+    navigate('/', { replace: true });
+  };
 
   return (
     <div className="ls-public-shell">
@@ -36,12 +45,31 @@ export default function PublicLayout() {
           </nav>
 
           <div className="ls-public-actions">
-            <Link to="/login" className="ls-btn ls-btn--secondary ls-btn--sm">
-              Login
-            </Link>
-            <Link to="/register" className="ls-btn ls-btn--primary ls-btn--sm">
-              Get Started
-            </Link>
+            {isAuthenticated ? (
+              <>
+                <Link to="/dashboard" className="ls-btn ls-btn--primary ls-btn--sm">
+                  Workspace
+                </Link>
+                {isAdmin && (
+                  <Link to="/admin" className="ls-btn ls-btn--secondary ls-btn--sm">
+                    Admin
+                  </Link>
+                )}
+                <button type="button" className="ls-btn ls-btn--secondary ls-btn--sm" onClick={handleLogout}>
+                  <LogOut size={14} />
+                  Sign Out
+                </button>
+              </>
+            ) : (
+              <>
+                <Link to="/login" className="ls-btn ls-btn--secondary ls-btn--sm">
+                  Login
+                </Link>
+                <Link to="/register" className="ls-btn ls-btn--primary ls-btn--sm">
+                  Get Started
+                </Link>
+              </>
+            )}
           </div>
 
           <button
@@ -68,17 +96,35 @@ export default function PublicLayout() {
               {link.label}
             </Link>
           ))}
-          <Link to="/dashboard" className="ls-drawer-link" onClick={() => setDrawerOpen(false)}>
-            Workspace Preview
-          </Link>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 12 }}>
-            <Link to="/login" className="ls-btn ls-btn--secondary" onClick={() => setDrawerOpen(false)}>
-              Login
-            </Link>
-            <Link to="/register" className="ls-btn ls-btn--primary" onClick={() => setDrawerOpen(false)}>
-              Get Started
-            </Link>
-          </div>
+          {isAuthenticated ? (
+            <>
+              <Link to="/dashboard" className="ls-drawer-link" onClick={() => setDrawerOpen(false)}>
+                Workspace
+              </Link>
+              {isAdmin && (
+                <Link to="/admin" className="ls-drawer-link" onClick={() => setDrawerOpen(false)}>
+                  Admin Console
+                </Link>
+              )}
+              <button
+                type="button"
+                className="ls-btn ls-btn--secondary ls-btn--block"
+                style={{ marginTop: 12 }}
+                onClick={handleLogout}
+              >
+                Sign Out
+              </button>
+            </>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 12 }}>
+              <Link to="/login" className="ls-btn ls-btn--secondary" onClick={() => setDrawerOpen(false)}>
+                Login
+              </Link>
+              <Link to="/register" className="ls-btn ls-btn--primary" onClick={() => setDrawerOpen(false)}>
+                Get Started
+              </Link>
+            </div>
+          )}
         </div>
       )}
 
@@ -102,8 +148,8 @@ export default function PublicLayout() {
             <Link to="/diseases">Disease Library</Link>
             <Link to="/about">About &amp; Architecture</Link>
             <Link to="/dashboard/detect">Detection Lab</Link>
-            <Link to="/dashboard">Dashboard Preview</Link>
-            <Link to="/admin">Admin Preview</Link>
+            <Link to="/dashboard">Workspace</Link>
+            {isAdmin && <Link to="/admin">Admin Console</Link>}
           </div>
         </div>
       </footer>

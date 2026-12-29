@@ -14,7 +14,8 @@ from PIL import Image, UnidentifiedImageError
 
 from .inference_service import get_inference_service, InferenceService
 from .explainability_service import ExplainabilityService
-from .db import check_db_health, close_db, connect_db
+from .auth import admin_router, auth_router, get_cors_origins
+from .db import check_db_health, close_db, connect_db, ensure_collections_and_validators, ensure_indexes
 from .db.config import MongoConfigError
 
 
@@ -36,10 +37,7 @@ MAX_IMAGE_PIXELS = 40_000_000        # 40 MP guard against decompression bombs
 
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
-ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-]
+ALLOWED_ORIGINS = get_cors_origins()
 
 # Resolved absolute path to the test dataset
 # Walks up from this file: backend/ → project root → data/processed/test/
@@ -69,6 +67,13 @@ async def lifespan(app: FastAPI):
     try:
         db = await connect_db()
         print(f"[LeafSight] MongoDB connected to database: {db.name}")
+        try:
+            await ensure_collections_and_validators(db)
+            await ensure_indexes(db)
+        except Exception:
+            logger.warning(
+                "[LeafSight] Could not auto-sync MongoDB validators/indexes during startup."
+            )
     except MongoConfigError:
         logger.info(
             "[LeafSight] MongoDB is not configured (MONGODB_URI unset); continuing without database."
@@ -99,10 +104,13 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["*"],
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-CSRF-Token", "Authorization"],
 )
+
+app.include_router(auth_router)
+app.include_router(admin_router)
 
 
 # ---------------------------------------------------------------------------

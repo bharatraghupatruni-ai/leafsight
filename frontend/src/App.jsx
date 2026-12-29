@@ -6,6 +6,8 @@ import AuthLayout from './layouts/AuthLayout';
 import WorkspaceLayout from './layouts/WorkspaceLayout';
 import AdminLayout from './layouts/AdminLayout';
 
+import { AdminRoute, ProtectedRoute } from './components/auth/RouteGuards';
+
 import LandingPage from './pages/public/LandingPage';
 import DiseaseLibraryPage from './pages/public/DiseaseLibraryPage';
 import DiseaseDetailPage from './pages/public/DiseaseDetailPage';
@@ -59,7 +61,7 @@ export default function App() {
         <Route path="/about" element={<AboutPage />} />
       </Route>
 
-      {/* Authentication Interface (UI previews only — backend connects Phase 3) */}
+      {/* Authentication Interface */}
       <Route element={<AuthLayout />}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
@@ -68,8 +70,15 @@ export default function App() {
         <Route path="/verify-email" element={<VerifyEmailPage />} />
       </Route>
 
-      {/* Authenticated User Workspace Preview (live inference active at /dashboard/detect) */}
-      <Route path="/dashboard" element={<WorkspaceLayout />}>
+      {/* Authenticated User Workspace */}
+      <Route
+        path="/dashboard"
+        element={
+          <ProtectedRoute>
+            <WorkspaceLayout />
+          </ProtectedRoute>
+        }
+      >
         <Route index element={<DashboardHome />} />
         <Route path="detect" element={<DetectPage />} />
         <Route path="detect/result" element={<DetectionResultPage />} />
@@ -80,8 +89,15 @@ export default function App() {
         <Route path="settings" element={<SettingsPage />} />
       </Route>
 
-      {/* Admin Console Preview */}
-      <Route path="/admin" element={<AdminLayout />}>
+      {/* Administrator Console (requires verified admin role) */}
+      <Route
+        path="/admin"
+        element={
+          <AdminRoute>
+            <AdminLayout />
+          </AdminRoute>
+        }
+      >
         <Route index element={<AdminOverviewPage />} />
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="diseases" element={<AdminDiseasesPage />} />

@@ -9,6 +9,8 @@ COLLECTION_DISEASES = "diseases"
 COLLECTION_PREDICTIONS = "predictions"
 COLLECTION_PREDICTION_IMAGES = "prediction_images"
 COLLECTION_ADMIN_ACTIVITY = "admin_activity"
+COLLECTION_REFRESH_SESSIONS = "refresh_sessions"
+COLLECTION_AUTH_TOKENS = "auth_tokens"
 
 ALL_COLLECTIONS = (
     COLLECTION_USERS,
@@ -16,6 +18,8 @@ ALL_COLLECTIONS = (
     COLLECTION_PREDICTIONS,
     COLLECTION_PREDICTION_IMAGES,
     COLLECTION_ADMIN_ACTIVITY,
+    COLLECTION_REFRESH_SESSIONS,
+    COLLECTION_AUTH_TOKENS,
 )
 
 # Canonical class ordering matching model/class_names.json and backend/inference_service.py
@@ -23,6 +27,7 @@ DISEASE_CODES = ("Bacterialblight", "Blast", "Brownspot", "Tungro")
 ALLOWED_USER_ROLES = ("user", "admin")
 ALLOWED_SOURCE_TYPES = ("upload", "sample")
 ALLOWED_IMAGE_ROLES = ("original", "heatmap_overlay", "heatmap_pure")
+ALLOWED_AUTH_TOKEN_PURPOSES = ("email_verification", "password_reset")
 
 # Lowercase, trimmed email pattern (normalized before storage and checked by validator)
 _NORMALIZED_EMAIL_PATTERN = r"^[^@\sA-Z]+@[^@\sA-Z]+\.[^@\sA-Z]+$"
@@ -65,6 +70,20 @@ COLLECTION_VALIDATORS: dict[str, dict] = {
                 },
                 "is_active": {
                     "bsonType": "bool",
+                },
+                "password_hash": {
+                    "bsonType": ["string", "null"],
+                    "description": "Argon2id password hash; never plaintext.",
+                },
+                "email_verified": {
+                    "bsonType": "bool",
+                    "description": "Whether email ownership has been verified.",
+                },
+                "email_verified_at": {
+                    "bsonType": ["date", "null"],
+                },
+                "password_updated_at": {
+                    "bsonType": ["date", "null"],
                 },
                 "created_at": {
                     "bsonType": "date",
@@ -203,6 +222,55 @@ COLLECTION_VALIDATORS: dict[str, dict] = {
             },
         }
     },
+    # Hashed refresh-token sessions supporting rotation, family revocation, and reuse detection.
+    COLLECTION_REFRESH_SESSIONS: {
+        "$jsonSchema": {
+            "bsonType": "object",
+            "required": [
+                "user_id",
+                "family_id",
+                "token_hash",
+                "expires_at",
+                "created_at",
+                "revoked_at",
+            ],
+            "properties": {
+                "_id": {},
+                "user_id": {"bsonType": ["objectId", "string"]},
+                "family_id": {"bsonType": "string", "minLength": 1},
+                "token_hash": {"bsonType": "string", "minLength": 32},
+                "expires_at": {"bsonType": "date"},
+                "created_at": {"bsonType": "date"},
+                "revoked_at": {"bsonType": ["date", "null"]},
+                "replaced_by_hash": {"bsonType": ["string", "null"]},
+                "user_agent": {"bsonType": ["string", "null"]},
+                "ip_address": {"bsonType": ["string", "null"]},
+            },
+        }
+    },
+    # Single-use hashed verification and password-reset tokens.
+    COLLECTION_AUTH_TOKENS: {
+        "$jsonSchema": {
+            "bsonType": "object",
+            "required": [
+                "user_id",
+                "purpose",
+                "token_hash",
+                "expires_at",
+                "used_at",
+                "created_at",
+            ],
+            "properties": {
+                "_id": {},
+                "user_id": {"bsonType": ["objectId", "string"]},
+                "purpose": {"enum": list(ALLOWED_AUTH_TOKEN_PURPOSES)},
+                "token_hash": {"bsonType": "string", "minLength": 32},
+                "expires_at": {"bsonType": "date"},
+                "used_at": {"bsonType": ["date", "null"]},
+                "created_at": {"bsonType": "date"},
+            },
+        }
+    },
 }
 
 COLLECTION_INDEXES: dict[str, list[IndexModel]] = {
@@ -227,6 +295,30 @@ COLLECTION_INDEXES: dict[str, list[IndexModel]] = {
         IndexModel(
             [("admin_id", ASCENDING), ("created_at", DESCENDING)],
             name="ix_admin_activity_admin_created",
+        ),
+    ],
+    COLLECTION_REFRESH_SESSIONS: [
+        IndexModel([("token_hash", ASCENDING)], unique=True, name="uq_refresh_sessions_token_hash"),
+        IndexModel(
+            [("user_id", ASCENDING), ("family_id", ASCENDING)],
+            name="ix_refresh_sessions_user_family",
+        ),
+        IndexModel(
+            [("expires_at", ASCENDING)],
+            expireAfterSeconds=0,
+            name="ix_refresh_sessions_expires_at",
+        ),
+    ],
+    COLLECTION_AUTH_TOKENS: [
+        IndexModel([("token_hash", ASCENDING)], unique=True, name="uq_auth_tokens_token_hash"),
+        IndexModel(
+            [("user_id", ASCENDING), ("purpose", ASCENDING)],
+            name="ix_auth_tokens_user_purpose",
+        ),
+        IndexModel(
+            [("expires_at", ASCENDING)],
+            expireAfterSeconds=0,
+            name="ix_auth_tokens_expires_at",
         ),
     ],
 }

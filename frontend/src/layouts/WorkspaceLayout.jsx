@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   BookOpen,
   History,
   LayoutDashboard,
+  LogOut,
   Menu,
   Microscope,
   Settings,
@@ -12,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import BrandMark from '../components/ui/BrandMark';
-import { DEMO_USER } from '../data/demoData';
+import { useAuth } from '../context/AuthContext';
 import { useDetection } from '../context/DetectionContext';
 
 const USER_NAV = [
@@ -34,7 +35,16 @@ const ROUTE_TITLES = {
   '/dashboard/profile': 'Account Profile',
 };
 
-function SidebarContent({ onNavigate }) {
+function getInitials(name, email) {
+  const src = (name || email || 'U').trim();
+  const parts = src.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
+  return src.slice(0, 2).toUpperCase();
+}
+
+function SidebarContent({ onNavigate, user, isAdmin, onLogout }) {
   return (
     <>
       <div className="ls-sidebar__brand">
@@ -59,27 +69,41 @@ function SidebarContent({ onNavigate }) {
           </NavLink>
         ))}
 
-        <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--c-outline)' }}>
-          <NavLink
-            to="/admin"
-            onClick={onNavigate}
-            title="Admin Preview"
-            className="ls-nav-item"
-          >
-            <Shield size={18} style={{ flexShrink: 0 }} />
-            <span className="ls-sidebar__label">Admin Preview</span>
-          </NavLink>
-        </div>
+        {isAdmin && (
+          <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--c-outline)' }}>
+            <NavLink
+              to="/admin"
+              onClick={onNavigate}
+              title="Admin Console"
+              className="ls-nav-item"
+            >
+              <Shield size={18} style={{ flexShrink: 0 }} />
+              <span className="ls-sidebar__label">Admin Console</span>
+            </NavLink>
+          </div>
+        )}
       </nav>
 
       <div className="ls-sidebar__foot">
         <Link to="/dashboard/profile" className="ls-user-chip" onClick={onNavigate}>
-          <span className="ls-avatar">{DEMO_USER.initials}</span>
+          <span className="ls-avatar">{getInitials(user?.full_name, user?.email)}</span>
           <span className="ls-user-chip__meta">
-            <span className="ls-user-chip__name">{DEMO_USER.fullName}</span>
-            <span className="ls-user-chip__email">Demo Preview Mode</span>
+            <span className="ls-user-chip__name">{user?.full_name || 'Account'}</span>
+            <span className="ls-user-chip__email">{user?.email || ''}</span>
           </span>
         </Link>
+        <button
+          type="button"
+          className="ls-nav-item"
+          onClick={() => {
+            if (onNavigate) onNavigate();
+            onLogout();
+          }}
+          style={{ width: '100%', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left' }}
+        >
+          <LogOut size={17} style={{ flexShrink: 0 }} />
+          <span className="ls-sidebar__label">Sign Out</span>
+        </button>
       </div>
     </>
   );
@@ -88,7 +112,14 @@ function SidebarContent({ onNavigate }) {
 export default function WorkspaceLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { user, isAdmin, logout } = useAuth();
   const { backendStatus } = useDetection();
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login', { replace: true });
+  };
 
   const isChecking = backendStatus.status === 'checking';
   const isOnline = backendStatus.status === 'ok' && backendStatus.model_loaded;
@@ -102,7 +133,7 @@ export default function WorkspaceLayout() {
   return (
     <div className="ls-app-shell">
       <aside className="ls-sidebar" aria-label="Workspace sidebar">
-        <SidebarContent />
+        <SidebarContent user={user} isAdmin={isAdmin} onLogout={handleLogout} />
       </aside>
 
       {drawerOpen && (
@@ -126,7 +157,12 @@ export default function WorkspaceLayout() {
                 <X size={16} />
               </button>
             </div>
-            <SidebarContent onNavigate={() => setDrawerOpen(false)} />
+            <SidebarContent
+              user={user}
+              isAdmin={isAdmin}
+              onLogout={handleLogout}
+              onNavigate={() => setDrawerOpen(false)}
+            />
           </div>
         </div>
       )}

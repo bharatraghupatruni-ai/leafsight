@@ -14,9 +14,11 @@ from pymongo.errors import PyMongoError
 from .config import MongoConfig, MongoConfigError, get_mongo_config, redact_mongo_uri
 from .schemas import (
     COLLECTION_ADMIN_ACTIVITY,
+    COLLECTION_AUTH_TOKENS,
     COLLECTION_DISEASES,
     COLLECTION_PREDICTION_IMAGES,
     COLLECTION_PREDICTIONS,
+    COLLECTION_REFRESH_SESSIONS,
     COLLECTION_USERS,
 )
 
@@ -51,6 +53,8 @@ def build_user_document(
     avatar_url: str | None = None,
     store_images: bool = False,
     is_active: bool = True,
+    password_hash: str | None = None,
+    email_verified: bool = False,
 ) -> dict[str, Any]:
     """
     Build a user document with safe defaults for ordinary registration.
@@ -64,6 +68,10 @@ def build_user_document(
         "role": "user",
         "store_images": bool(store_images),
         "is_active": bool(is_active),
+        "password_hash": password_hash,
+        "email_verified": bool(email_verified),
+        "email_verified_at": now if email_verified else None,
+        "password_updated_at": now if password_hash else None,
         "created_at": now,
         "updated_at": now,
     }
@@ -158,6 +166,14 @@ def get_prediction_images_collection() -> AsyncCollection:
 
 def get_admin_activity_collection() -> AsyncCollection:
     return get_collection(COLLECTION_ADMIN_ACTIVITY)
+
+
+def get_refresh_sessions_collection() -> AsyncCollection:
+    return get_collection(COLLECTION_REFRESH_SESSIONS)
+
+
+def get_auth_tokens_collection() -> AsyncCollection:
+    return get_collection(COLLECTION_AUTH_TOKENS)
 
 
 async def check_db_health() -> dict[str, Any]:
