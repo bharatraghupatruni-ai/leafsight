@@ -1,4 +1,5 @@
 import os
+import threading
 import uuid
 from pathlib import Path
 from typing import Dict, Any, Tuple, Optional
@@ -86,10 +87,12 @@ class ViTGRU(nn.Module):
 # ============================================================
 class InferenceService:
     _instance: Optional["InferenceService"] = None
+    _init_lock = threading.Lock()
 
     def __init__(self):
         self.device = DEVICE
         self.model: Optional[ViTGRU] = None
+        self.inference_lock = threading.Lock()
         self.class_names = ["Bacterialblight", "Blast", "Brownspot", "Tungro"]
         self.transform = transforms.Compose([
             transforms.Resize((IMAGE_SIZE, IMAGE_SIZE)),
@@ -101,7 +104,9 @@ class InferenceService:
     @classmethod
     def get_instance(cls) -> "InferenceService":
         if cls._instance is None:
-            cls._instance = cls()
+            with cls._init_lock:
+                if cls._instance is None:
+                    cls._instance = cls()
         return cls._instance
 
     def _load_model(self):
@@ -136,11 +141,12 @@ class InferenceService:
         if self.model is None:
             raise RuntimeError("Model is not initialized.")
 
-        input_tensor, original_size = self.preprocess_image(image)
+        with self.inference_lock:
+            input_tensor, original_size = self.preprocess_image(image)
 
-        with torch.no_grad():
-            outputs = self.model(input_tensor)
-            probabilities = torch.softmax(outputs, dim=1)[0]
+            with torch.no_grad():
+                outputs = self.model(input_tensor)
+                probabilities = torch.softmax(outputs, dim=1)[0]
 
         predicted_index = int(torch.argmax(probabilities).item())
         predicted_class = self.class_names[predicted_index]

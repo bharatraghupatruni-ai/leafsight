@@ -1,4 +1,5 @@
 import io
+import logging
 import os
 import random
 from contextlib import asynccontextmanager
@@ -6,13 +7,18 @@ from pathlib import Path
 from typing import Dict, Any, List
 
 from fastapi import FastAPI, File, UploadFile, HTTPException, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 from PIL import Image, UnidentifiedImageError
 
 from .inference_service import get_inference_service, InferenceService
 from .explainability_service import ExplainabilityService
+from .db import check_db_health, close_db, connect_db
+from .db.config import MongoConfigError
 
+
+logger = logging.getLogger("leafsight")
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -22,6 +28,18 @@ ALLOWED_IMAGE_TYPES = {
     "image/jpeg", "image/jpg", "image/png", "image/webp", "image/bmp"
 }
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+ALLOWED_PIL_FORMATS = {"JPEG", "PNG", "WEBP", "BMP"}
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
+UPLOAD_CHUNK_SIZE = 1024 * 1024      # 1 MB
+MAX_IMAGE_PIXELS = 40_000_000        # 40 MP guard against decompression bombs
+
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+
+ALLOWED_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]
 
 # Resolved absolute path to the test dataset
 # Walks up from this file: backend/ → project root → data/processed/test/
@@ -45,9 +63,25 @@ async def lifespan(app: FastAPI):
     try:
         service = get_inference_service()
         print(f"[LeafSight] Backend ready on device: {service.device}")
-    except Exception as e:
-        print(f"[LeafSight] Error preloading model: {e}")
+    except Exception:
+        logger.exception("[LeafSight] Error preloading model during startup.")
+
+    try:
+        db = await connect_db()
+        print(f"[LeafSight] MongoDB connected to database: {db.name}")
+    except MongoConfigError:
+        logger.info(
+            "[LeafSight] MongoDB is not configured (MONGODB_URI unset); continuing without database."
+        )
+        print("[LeafSight] MongoDB is not configured; continuing without database.")
+    except Exception:
+        logger.warning(
+            "[LeafSight] MongoDB unavailable during startup; continuing without database."
+        )
+        print("[LeafSight] MongoDB unavailable during startup; continuing without database.")
+
     yield
+    await close_db()
     print("[LeafSight] Backend shutting down.")
 
 
@@ -64,9 +98,9 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -75,30 +109,95 @@ app.add_middleware(
 # Helpers
 # ---------------------------------------------------------------------------
 
-def validate_and_open_image(file: UploadFile, contents: bytes) -> Image.Image:
-    filename = (file.filename or "").lower()
-    has_valid_ext = any(filename.endswith(ext) for ext in ALLOWED_EXTENSIONS)
-    is_valid_mime = file.content_type in ALLOWED_IMAGE_TYPES
+async def read_upload_limited(file: UploadFile, max_bytes: int = MAX_UPLOAD_BYTES) -> bytes:
+    chunks: List[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(UPLOAD_CHUNK_SIZE)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="Uploaded file exceeds the 10 MB size limit.",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
 
-    if not has_valid_ext and not is_valid_mime:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid image format. Supported: PNG, JPG, JPEG, WEBP, BMP.",
-        )
+
+def validate_and_open_image(file: UploadFile, contents: bytes) -> Image.Image:
     if len(contents) == 0:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Uploaded file is empty.",
         )
+    if len(contents) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Uploaded file exceeds the 10 MB size limit.",
+        )
+
+    filename = (file.filename or "").lower()
+    ext = Path(filename).suffix
+    mime = (file.content_type or "").lower().split(";")[0].strip()
+
+    if ext and ext not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Unsupported image format. Supported: PNG, JPG, JPEG, WEBP, BMP.",
+        )
+    if mime and mime != "application/octet-stream" and mime not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Unsupported image format. Supported: PNG, JPG, JPEG, WEBP, BMP.",
+        )
+
     try:
-        image = Image.open(io.BytesIO(contents))
-        image.verify()
-        image = Image.open(io.BytesIO(contents))
-        return image
-    except (UnidentifiedImageError, OSError, Exception) as err:
+        with Image.open(io.BytesIO(contents)) as probe:
+            detected_format = (probe.format or "").upper()
+            width, height = probe.size
+            if width * height > MAX_IMAGE_PIXELS:
+                logger.warning("Rejected oversized-dimension image upload: %s (%dx%d)", file.filename, width, height)
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail="Image dimensions exceed the maximum allowed limit.",
+                )
+            probe.verify()
+    except HTTPException:
+        raise
+    except Image.DecompressionBombError:
+        logger.warning("Rejected decompression-bomb image upload: %s", file.filename)
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Image dimensions exceed the maximum allowed limit.",
+        )
+    except (UnidentifiedImageError, OSError):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Corrupted or invalid image: {str(err)}",
+            detail="Corrupted or invalid image file.",
+        )
+
+    if detected_format not in ALLOWED_PIL_FORMATS:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Unsupported image format. Supported: PNG, JPG, JPEG, WEBP, BMP.",
+        )
+
+    try:
+        image = Image.open(io.BytesIO(contents))
+        image.load()
+        return image
+    except Image.DecompressionBombError:
+        logger.warning("Rejected oversized-dimension image during decode: %s", file.filename)
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Image dimensions exceed the maximum allowed limit.",
+        )
+    except (UnidentifiedImageError, OSError):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Corrupted or invalid image file.",
         )
 
 
@@ -141,17 +240,52 @@ def root():
     }
 
 
-@app.get("/api/health")
-def health_check() -> Dict[str, Any]:
+async def _get_database_status() -> str:
     try:
-        service = get_inference_service()
+        db_health = await check_db_health()
+    except Exception:
+        logger.warning("Database health check failed.")
+        return "disconnected"
+    raw_status = db_health.get("status")
+    if raw_status == "ok" and db_health.get("connected") is True:
+        return "connected"
+    if raw_status == "unconfigured":
+        return "unconfigured"
+    return "disconnected"
+
+
+@app.get("/api/health")
+async def health_check():
+    db_status = await _get_database_status()
+    try:
+        service = await run_in_threadpool(get_inference_service)
+        if service.model is None:
+            return JSONResponse(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={
+                    "status": "unavailable",
+                    "model_loaded": False,
+                    "device": str(service.device),
+                    "database": db_status,
+                },
+            )
         return {
             "status": "ok",
-            "model_loaded": service.model is not None,
+            "model_loaded": True,
             "device": str(service.device),
+            "database": db_status,
         }
-    except Exception as e:
-        return {"status": "error", "model_loaded": False, "device": "unknown", "error": str(e)}
+    except Exception:
+        logger.exception("Health check failed: model unavailable.")
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={
+                "status": "unavailable",
+                "model_loaded": False,
+                "device": "unknown",
+                "database": db_status,
+            },
+        )
 
 
 @app.get("/api/samples")
@@ -188,7 +322,11 @@ def list_samples() -> Dict[str, Any]:
                 "samples": chosen,
             })
         except Exception:
-            continue
+            logger.exception("Failed to list samples for class '%s'.", cls)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to list test samples.",
+            )
 
     return {"classes": classes, "samples_per_class": SAMPLES_PER_CLASS}
 
@@ -239,29 +377,48 @@ def serve_sample_image(class_name: str, filename: str):
 @app.post("/api/predict")
 async def predict(file: UploadFile = File(...)) -> Dict[str, Any]:
     try:
-        contents = await file.read()
-        image = validate_and_open_image(file, contents)
-        service = get_inference_service()
-        return service.predict(image)
+        contents = await read_upload_limited(file)
+        image = await run_in_threadpool(validate_and_open_image, file, contents)
+        service = await run_in_threadpool(get_inference_service)
+        if service.model is None:
+            raise RuntimeError("Model is not initialized.")
+        return await run_in_threadpool(service.predict, image)
     except HTTPException:
         raise
-    except Exception as e:
+    except (FileNotFoundError, RuntimeError):
+        logger.exception("Prediction failed: model unavailable.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Model is currently unavailable.",
+        )
+    except Exception:
+        logger.exception("Unexpected error during prediction.")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Inference failed: {str(e)}",
+            detail="Inference failed due to an internal server error.",
         )
 
 
 @app.post("/api/explain")
 async def explain(file: UploadFile = File(...)) -> Dict[str, Any]:
     try:
-        contents = await file.read()
-        image = validate_and_open_image(file, contents)
-        return ExplainabilityService.explain(image)
+        contents = await read_upload_limited(file)
+        image = await run_in_threadpool(validate_and_open_image, file, contents)
+        service = await run_in_threadpool(get_inference_service)
+        if service.model is None:
+            raise RuntimeError("Model is not initialized.")
+        return await run_in_threadpool(ExplainabilityService.explain, image)
     except HTTPException:
         raise
-    except Exception as e:
+    except (FileNotFoundError, RuntimeError):
+        logger.exception("Explainability failed: model unavailable.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Model is currently unavailable.",
+        )
+    except Exception:
+        logger.exception("Unexpected error during explainability.")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Explainability failed: {str(e)}",
+            detail="Explainability failed due to an internal server error.",
         )

@@ -30,6 +30,7 @@ function GithubIcon() {
 }
 
 export default function Header({ backendStatus }) {
+  const isChecking = backendStatus.status === 'checking';
   const isOnline = backendStatus.status === 'ok' && backendStatus.model_loaded;
   const device   = (backendStatus.device || 'cpu').toUpperCase();
 
@@ -47,10 +48,10 @@ export default function Header({ backendStatus }) {
           <div
             className="lv-status"
             role="status"
-            aria-label={isOnline ? `Model online on ${device}` : 'Backend offline'}
+            aria-label={isChecking ? 'Checking backend status' : (isOnline ? `Model online on ${device}` : 'Backend offline')}
           >
             <span className={`lv-status__dot ${isOnline ? '' : 'offline'}`} />
-            <span className="lv-status__text">{isOnline ? 'READY' : 'OFFLINE'}</span>
+            <span className="lv-status__text">{isChecking ? 'CHECKING' : (isOnline ? 'READY' : 'OFFLINE')}</span>
             {isOnline && (
               <span className="lv-status__detail">ViT-B/16 + GRU · {device}</span>
             )}

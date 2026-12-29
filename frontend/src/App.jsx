@@ -8,6 +8,33 @@ import TestGallery from './components/TestGallery';
 import Footer from './components/Footer';
 import { API_BASE_URL } from './config';
 
+const ALLOWED_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.bmp']);
+const ALLOWED_MIME_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/webp',
+  'image/bmp',
+]);
+
+function isSupportedImageFile(file) {
+  const name = (file.name || '').toLowerCase();
+  const dotIdx = name.lastIndexOf('.');
+  const ext = dotIdx >= 0 ? name.slice(dotIdx) : '';
+  const mime = (file.type || '').toLowerCase().trim();
+
+  if (ext && !ALLOWED_EXTENSIONS.has(ext)) {
+    return false;
+  }
+  if (mime && mime !== 'application/octet-stream' && !ALLOWED_MIME_TYPES.has(mime)) {
+    return false;
+  }
+  return Boolean(
+    (ext && ALLOWED_EXTENSIONS.has(ext)) ||
+    (mime && ALLOWED_MIME_TYPES.has(mime))
+  );
+}
+
 export default function App() {
   const [backendStatus, setBackendStatus] = useState({
     status: 'checking',
@@ -24,8 +51,36 @@ export default function App() {
   const [errorMessage, setErrorMessage] = useState('');
   const [loadedClasses, setLoadedClasses] = useState([]);
 
-  // Ref to hold current file to avoid race condition in async inference
+  // Refs to prevent stale responses, duplicate requests, and blob URL leaks
   const activeFileRef = useRef(null);
+  const previewUrlRef = useRef(null);
+  const abortControllerRef = useRef(null);
+  const requestIdRef = useRef(0);
+  const isAnalyzingRef = useRef(false);
+  const isFetchingSampleRef = useRef(false);
+
+  const revokePreviewUrl = useCallback(() => {
+    if (previewUrlRef.current && previewUrlRef.current.startsWith('blob:')) {
+      URL.revokeObjectURL(previewUrlRef.current);
+    }
+    previewUrlRef.current = null;
+  }, []);
+
+  const cancelActiveRequest = useCallback(() => {
+    requestIdRef.current += 1;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+  }, []);
+
+  // Cleanup any active request and blob URL on unmount
+  useEffect(() => {
+    return () => {
+      cancelActiveRequest();
+      revokePreviewUrl();
+    };
+  }, [cancelActiveRequest, revokePreviewUrl]);
 
   // Health poll
   useEffect(() => {
@@ -62,8 +117,16 @@ export default function App() {
     const file = fileToAnalyze || activeFileRef.current || selectedFile;
     if (!file) return;
 
+    cancelActiveRequest();
+    const requestId = requestIdRef.current;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    isAnalyzingRef.current = true;
     setIsAnalyzing(true);
     setErrorMessage('');
+    setDiagnosticResult(null);
+
     try {
       const fd = new FormData();
       fd.append('file', file);
@@ -71,28 +134,45 @@ export default function App() {
       const res = await fetch(`${API_BASE_URL}/api/explain`, {
         method: 'POST',
         body: fd,
+        signal: controller.signal,
       });
+
+      if (requestId !== requestIdRef.current) return;
 
       if (!res.ok) {
         const err = await res.json().catch(() => null);
+        if (requestId !== requestIdRef.current) return;
         throw new Error(err?.detail || 'Inference and explainability failed on server.');
       }
 
       const data = await res.json();
+      if (requestId !== requestIdRef.current) return;
       setDiagnosticResult(data);
     } catch (err) {
+      if (err?.name === 'AbortError' || requestId !== requestIdRef.current) {
+        return;
+      }
       setErrorMessage(err.message || 'Unable to analyze image. Verify the backend server is running.');
     } finally {
-      setIsAnalyzing(false);
+      if (requestId === requestIdRef.current) {
+        abortControllerRef.current = null;
+        isAnalyzingRef.current = false;
+        setIsAnalyzing(false);
+      }
     }
   };
 
   const handleFileSelect = (file, source = 'EXTERNAL IMAGE', gt = null, autoAnalyze = false) => {
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setErrorMessage('Please upload a valid image file (PNG, JPG, JPEG, WEBP).');
+    if (!isSupportedImageFile(file)) {
+      setErrorMessage('Please upload a valid image file (PNG, JPG, JPEG, WEBP, BMP).');
       return;
     }
+
+    cancelActiveRequest();
+    isAnalyzingRef.current = false;
+    setIsAnalyzing(false);
+
     setErrorMessage('');
     setSelectedFile(file);
     activeFileRef.current = file;
@@ -100,14 +180,14 @@ export default function App() {
     setGroundTruth(gt);
     setDiagnosticResult(null);
 
-    if (previewUrl && previewUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(previewUrl);
-    }
+    revokePreviewUrl();
     const url = URL.createObjectURL(file);
+    previewUrlRef.current = url;
     setPreviewUrl(url);
 
     const img = new Image();
     img.onload = () => {
+      if (activeFileRef.current !== file) return;
       setImageMeta({
         width: img.naturalWidth,
         height: img.naturalHeight,
@@ -122,9 +202,10 @@ export default function App() {
   };
 
   const handleClear = () => {
-    if (previewUrl && previewUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(previewUrl);
-    }
+    cancelActiveRequest();
+    isAnalyzingRef.current = false;
+    setIsAnalyzing(false);
+    revokePreviewUrl();
     setSelectedFile(null);
     activeFileRef.current = null;
     setPreviewUrl(null);
@@ -141,7 +222,14 @@ export default function App() {
 
   // Next sample workflow for live demonstrations
   const handleNextSample = useCallback(async () => {
-    if (loadedClasses.length === 0 || !selectedFile) return;
+    if (
+      loadedClasses.length === 0 ||
+      !selectedFile ||
+      isAnalyzingRef.current ||
+      isFetchingSampleRef.current
+    ) {
+      return;
+    }
 
     // Find all samples for the current groundTruth class (or all if unspecified)
     let candidateList = [];
@@ -170,6 +258,8 @@ export default function App() {
     const nextIdx = (currIdx + 1) % candidateList.length;
     const nextItem = candidateList[nextIdx];
 
+    isFetchingSampleRef.current = true;
+    setErrorMessage('');
     try {
       const candidates = [
         `/api/samples/${nextItem.className}/${nextItem.filename}`,
@@ -190,8 +280,15 @@ export default function App() {
       }
       if (!blob) throw new Error('Could not fetch next sample from any endpoint candidate');
 
-      const ext = nextItem.filename.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
-      const file = new File([blob], nextItem.filename, { type: ext });
+      const lower = nextItem.filename.toLowerCase();
+      const mimeType = lower.endsWith('.png')
+        ? 'image/png'
+        : lower.endsWith('.webp')
+          ? 'image/webp'
+          : lower.endsWith('.bmp')
+            ? 'image/bmp'
+            : 'image/jpeg';
+      const file = new File([blob], nextItem.filename, { type: mimeType });
 
       handleFileSelect(file, 'VERIFIED TEST SAMPLE', nextItem.className, true);
 
@@ -201,6 +298,9 @@ export default function App() {
       }
     } catch (err) {
       console.error('Failed to load next sample:', err);
+      setErrorMessage(err.message || 'Could not load the next verified sample from the server.');
+    } finally {
+      isFetchingSampleRef.current = false;
     }
   }, [loadedClasses, selectedFile, groundTruth]);
 

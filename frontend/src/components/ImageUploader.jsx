@@ -81,7 +81,7 @@ export default function ImageUploader({
               <p className="lv-dropzone__title">Drop rice leaf image here</p>
               <p className="lv-dropzone__hint">or click to browse from device, or pick a verified sample below</p>
               <div className="lv-dropzone__fmts" aria-label="Supported image formats">
-                {['PNG', 'JPG', 'JPEG', 'WEBP'].map((fmt) => (
+                {['PNG', 'JPG', 'JPEG', 'WEBP', 'BMP'].map((fmt) => (
                   <span key={fmt} className="lv-dropzone__fmt">{fmt}</span>
                 ))}
               </div>
@@ -154,12 +154,13 @@ export default function ImageUploader({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/bmp"
+        accept="image/png,image/jpeg,image/webp,image/bmp,.png,.jpg,.jpeg,.webp,.bmp"
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) {
             onFileSelect(file, 'EXTERNAL IMAGE', null);
           }
+          e.target.value = '';
         }}
         style={{ display: 'none' }}
         aria-label="Choose image file"

@@ -97,27 +97,28 @@ class ExplainabilityService:
         if model is None:
             raise RuntimeError("Model is not initialized.")
             
-        input_tensor, original_size = service.preprocess_image(image)
-        
-        with torch.no_grad():
-            outputs, vit_output = model(input_tensor, return_vit_output=True)
-            probabilities = torch.softmax(outputs, dim=1)[0]
+        with service.inference_lock:
+            input_tensor, original_size = service.preprocess_image(image)
             
-        predicted_index = int(torch.argmax(probabilities).item())
-        predicted_class = service.class_names[predicted_index]
-        confidence = float(probabilities[predicted_index].item())
-        
-        prob_dict = {
-            class_name: round(float(probabilities[i].item()), 4)
-            for i, class_name in enumerate(service.class_names)
-        }
-        
-        attentions = vit_output.attentions
-        if attentions is None:
-            raise RuntimeError("ViT attentions were not returned. Ensure attn_implementation='eager'.")
+            with torch.no_grad():
+                outputs, vit_output = model(input_tensor, return_vit_output=True)
+                probabilities = torch.softmax(outputs, dim=1)[0]
+                
+            predicted_index = int(torch.argmax(probabilities).item())
+            predicted_class = service.class_names[predicted_index]
+            confidence = float(probabilities[predicted_index].item())
             
-        cls_attention = compute_attention_rollout(attentions)
-        blended_b64, pure_b64 = generate_heatmap_overlay(cls_attention, image)
+            prob_dict = {
+                class_name: round(float(probabilities[i].item()), 4)
+                for i, class_name in enumerate(service.class_names)
+            }
+            
+            attentions = vit_output.attentions
+            if attentions is None:
+                raise RuntimeError("ViT attentions were not returned. Ensure attn_implementation='eager'.")
+                
+            cls_attention = compute_attention_rollout(attentions)
+            blended_b64, pure_b64 = generate_heatmap_overlay(cls_attention, image)
         
         return {
             "prediction": predicted_class,
