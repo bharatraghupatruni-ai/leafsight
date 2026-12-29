@@ -284,6 +284,7 @@ COLLECTION_VALIDATORS: dict[str, dict] = {
 COLLECTION_INDEXES: dict[str, list[IndexModel]] = {
     COLLECTION_USERS: [
         IndexModel([("email", ASCENDING)], unique=True, name="uq_users_email"),
+        IndexModel([("created_at", DESCENDING)], name="ix_users_created_at"),
     ],
     COLLECTION_DISEASES: [
         IndexModel([("code", ASCENDING)], unique=True, name="uq_diseases_code"),
@@ -303,6 +304,10 @@ COLLECTION_INDEXES: dict[str, list[IndexModel]] = {
             unique=True,
             partialFilterExpression={"idempotency_key": {"$type": "string"}},
             name="uq_predictions_user_idempotency",
+        ),
+        IndexModel(
+            [("created_at", DESCENDING)],
+            name="ix_predictions_created_at",
         ),
     ],
     COLLECTION_PREDICTION_IMAGES: [

@@ -16,6 +16,7 @@ from .inference_service import get_inference_service, InferenceService
 from .explainability_service import ExplainabilityService
 from .auth import admin_router, auth_router, get_cors_origins
 from .predictions import predictions_router
+from .analytics import admin_analytics_router, analytics_router
 from .db import check_db_health, close_db, connect_db, ensure_collections_and_validators, ensure_indexes
 from .db.config import MongoConfigError
 
@@ -113,6 +114,8 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(predictions_router)
+app.include_router(analytics_router)
+app.include_router(admin_analytics_router)
 
 
 # ---------------------------------------------------------------------------

@@ -8,21 +8,24 @@ export function AreaTrendChart({ data = [], height = 200 }) {
   const W = 680;
   const H = 190;
   const padL = 42;
-  const padR = 16;
+  const padR = 36;
   const padT = 16;
   const padB = 28;
   const maxVal = Math.max(...data.map((d) => d.value), 1);
-  const yMax = Math.ceil(maxVal / 10) * 10 || 10;
+  const yMax = maxVal <= 5 ? Math.max(maxVal, 1) : Math.ceil(maxVal / 5) * 5;
 
   const points = data.map((d, i) => {
-    const x = padL + (data.length === 1 ? 0 : (i / (data.length - 1)) * (W - padL - padR));
+    const x = padL + (data.length === 1 ? (W - padL - padR) / 2 : (i / (data.length - 1)) * (W - padL - padR));
     const y = padT + (1 - d.value / yMax) * (H - padT - padB);
     return { ...d, x, y };
   });
 
   const polyline = points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-  const area = `${padL},${H - padB} ${polyline} ${points[points.length - 1].x.toFixed(1)},${H - padB}`;
-  const ticks = [0, 0.33, 0.66, 1].map((t) => Math.round(yMax * t));
+  const area =
+    data.length === 1
+      ? `${points[0].x - 16},${H - padB} ${points[0].x},${points[0].y} ${points[0].x + 16},${H - padB}`
+      : `${padL},${H - padB} ${polyline} ${points[points.length - 1].x.toFixed(1)},${H - padB}`;
+  const ticks = Array.from(new Set([0, Math.round(yMax / 2), yMax]));
 
   return (
     <div style={{ width: '100%', overflowX: 'auto' }}>
