@@ -1,0 +1,167 @@
+/**
+ * LEAFSIGHT — Botanical-Scientific Design System Tokens
+ * Retrieved from Stitch project: "LEAFSIGHT — SaaS Platform"
+ * Chlorophyll & Slate Scientific Green clinical light-mode system.
+ */
+
+:root {
+  /* Core Palette */
+  --c-primary: #0F6A43;
+  --c-primary-hover: #0B5233;
+  --c-primary-tint: #E6F4ED;
+  --c-on-primary: #FFFFFF;
+  --c-secondary: #15803D;
+
+  /* Neutral Surfaces */
+  --c-canvas: #F6F9F7;
+  --c-surface: #FFFFFF;
+  --c-recessed: #EEF3F0;
+  --c-outline: #DCE5DF;
+  --c-outline-strong: #B8C9BE;
+
+  /* Typography Colors */
+  --c-text: #0A1F14;
+  --c-text-variant: #435A4D;
+  --c-text-muted: #62766B;
+
+  /* Semantic Status Colors */
+  --c-success: #15803D;
+  --c-success-bg: #DCFCE7;
+  --c-success-border: #86EFAC;
+  --c-success-text: #0A1F14;
+
+  --c-warning: #B45309;
+  --c-warning-bg: #FEF3C7;
+  --c-warning-border: #FCD34D;
+  --c-warning-text: #451A03;
+
+  --c-error: #B91C1C;
+  --c-error-bg: #FEE2E2;
+  --c-error-border: #FCA5A5;
+  --c-error-text: #450A0A;
+
+  /* Disease Class Accents (strictly matching existing config.js) */
+  --c-cls-bb: #E11D48;
+  --c-cls-blast: #EA580C;
+  --c-cls-bs: #D97706;
+  --c-cls-tungro: #9333EA;
+
+  /* Fonts */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Radii (strictly <= 8px per Stitch spec; pills use full) */
+  --r-none: 0px;
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 8px;
+  --r-full: 9999px;
+
+  /* Spacing Scale (4px base unit) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --sp-12: 48px;
+  --sp-16: 64px;
+
+  /* Layout Dimensions */
+  --sidebar-w: 240px;
+  --sidebar-rail-w: 64px;
+  --topbar-h: 52px;
+  --public-header-h: 60px;
+  --container-max: 1280px;
+
+  /* Motion */
+  --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-bar: cubic-bezier(0.16, 1, 0.3, 1);
+  --t-fast: 120ms ease-out;
+  --t-state: 180ms var(--ease-ui);
+  --t-bar: 450ms var(--ease-bar);
+
+  /* Minimal Elevation (only sticky headers/popovers/dropdowns) */
+  --shadow-popover: 0 1px 2px rgba(10, 31, 20, 0.04), 0 4px 12px rgba(10, 31, 20, 0.05);
+  --shadow-header: 0 1px 2px rgba(10, 31, 20, 0.04);
+
+  /* Legacy alias support for existing detection components */
+  --c-accent: var(--c-primary);
+  --c-accent-dark: var(--c-primary-hover);
+  --c-text-1: var(--c-text);
+  --c-text-2: var(--c-text-variant);
+  --c-text-3: var(--c-text-muted);
+  --c-border-1: var(--c-outline);
+  --c-border-2: var(--c-outline-strong);
+  --c-border-3: var(--c-outline-strong);
+  --c-surface-2: var(--c-recessed);
+  --c-wrong: var(--c-error);
+  --c-wrong-bg: var(--c-error-bg);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--c-canvas);
+  color: var(--c-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 22px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 2px;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--c-outline-strong);
+  border-radius: var(--r-sm);
+}

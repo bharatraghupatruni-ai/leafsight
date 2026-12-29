@@ -53,9 +53,9 @@ model/*.pt
 
 # Datasets (Large multi-gigabyte image folders)
 # Note: Prepared and processed via scripts/prepare_dataset.py
-data/
-data/raw/
-data/processed/
+/data/
+/data/raw/
+/data/processed/
 
 # System & IDE files
 .DS_Store

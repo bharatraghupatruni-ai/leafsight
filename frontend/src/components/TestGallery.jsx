@@ -18,10 +18,8 @@ const TABS = [
  */
 async function fetchSampleBlob(item) {
   const candidates = [
-    `/api/samples/${item.className}/${item.filename}`,
     item.url,
-    `http://127.0.0.1:8000/api/samples/${item.className}/${item.filename}`,
-    `http://localhost:8000/api/samples/${item.className}/${item.filename}`,
+    `${API_BASE_URL}/api/samples/${item.className}/${item.filename}`,
   ];
 
   let lastErr = null;
@@ -123,7 +121,7 @@ export default function TestGallery({
             className: clsObj.name,
             displayName: DISEASE_INFO[clsObj.name]?.displayName || clsObj.name,
             filename,
-            url: `/api/samples/${clsObj.name}/${filename}`,
+            url: `${API_BASE_URL}/api/samples/${clsObj.name}/${filename}`,
           });
         });
       }
