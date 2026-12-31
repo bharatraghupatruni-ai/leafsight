@@ -217,7 +217,7 @@ class TestAuthEndpointsEndToEnd(unittest.TestCase):
             csrf = res.json()["csrf_token"]
         return {CSRF_HEADER_NAME: csrf, "Origin": "http://localhost:5173"}
 
-    def _register_and_verify(self, email: str, password: str = "Research123!", full_name: str = "Dr. Leaf") -> str:
+    def _register_and_verify(self, email: str, password: str = "Research123!", full_name: str = "Dr. Leaf") -> None:
         reg = self.client.post(
             "/api/auth/register",
             json={
@@ -231,18 +231,9 @@ class TestAuthEndpointsEndToEnd(unittest.TestCase):
         )
         self.assertEqual(reg.status_code, 201, reg.text)
         data = reg.json()
-        self.assertFalse(data["email_sent"])
-        self.assertEqual(data["email_provider"], "unconfigured")
-        dev_token = data["dev_token"]
-        self.assertTrue(dev_token)
-
-        ver = self.client.post(
-            "/api/auth/verify-email",
-            json={"token": dev_token},
-            headers={"Origin": "http://localhost:5173"},
-        )
-        self.assertEqual(ver.status_code, 200, ver.text)
-        return dev_token
+        self.assertIsNone(data["email_sent"])
+        self.assertEqual(data["email_provider"], "disabled")
+        self.assertIsNone(data["dev_token"])
 
     def test_register_validation_role_injection_and_duplicate_protection(self) -> None:
         # Injecting role='admin' must fail strict validation (422)
@@ -284,7 +275,7 @@ class TestAuthEndpointsEndToEnd(unittest.TestCase):
         self.assertEqual(stored["role"], "user")
         self.assertTrue(stored["password_hash"].startswith("$argon2id$"))
         self.assertNotIn("Password123", stored["password_hash"])
-        self.assertFalse(stored["email_verified"])
+        self.assertTrue(stored["email_verified"])
 
         # Duplicate registration returns generic 201 and does not leak token or create second user
         r2 = self.client.post(
@@ -300,26 +291,39 @@ class TestAuthEndpointsEndToEnd(unittest.TestCase):
         self.assertIsNone(r2.json()["dev_token"])
         self.assertEqual(len(self.fake_db[COLLECTION_USERS].docs), 1)
 
-    def test_unverified_login_blocked_and_token_single_use_and_expiry(self) -> None:
+    def test_immediate_login_without_smtp_and_verify_token_single_use_and_expiry(self) -> None:
         reg = self.client.post(
             "/api/auth/register",
             json={"full_name": "Bob", "email": "bob@example.org", "password": "Password123"},
         )
-        token = reg.json()["dev_token"]
+        self.assertEqual(reg.status_code, 201)
+        self.assertIsNone(reg.json()["email_sent"])
+        self.assertEqual(reg.json()["email_provider"], "disabled")
 
-        # Login before verification must be rejected (403)
-        pre_login = self.client.post(
+        # Login succeeds immediately without SMTP or email verification step
+        login = self.client.post(
             "/api/auth/login",
             json={"email": "bob@example.org", "password": "Password123"},
         )
-        self.assertEqual(pre_login.status_code, 403)
+        self.assertEqual(login.status_code, 200, login.text)
 
-        # Verify succeeds once
-        v1 = self.client.post("/api/auth/verify-email", json={"token": token})
+        # Single-use verification token endpoint still enforces single-use and expiry
+        valid_tok = "valid-manual-token-value-123456"
+        self.fake_db[COLLECTION_AUTH_TOKENS].docs.append(
+            {
+                "user_id": self.fake_db[COLLECTION_USERS].docs[0]["_id"],
+                "purpose": "email_verification",
+                "token_hash": hash_opaque_token(valid_tok),
+                "expires_at": datetime.now(timezone.utc) + timedelta(hours=1),
+                "used_at": None,
+                "created_at": datetime.now(timezone.utc),
+            }
+        )
+        v1 = self.client.post("/api/auth/verify-email", json={"token": valid_tok}, headers=self._csrf_headers())
         self.assertEqual(v1.status_code, 200)
 
         # Reusing verification token fails
-        v2 = self.client.post("/api/auth/verify-email", json={"token": token})
+        v2 = self.client.post("/api/auth/verify-email", json={"token": valid_tok}, headers=self._csrf_headers())
         self.assertEqual(v2.status_code, 400)
 
         # Expired token fails
@@ -332,7 +336,7 @@ class TestAuthEndpointsEndToEnd(unittest.TestCase):
             "created_at": datetime.now(timezone.utc) - timedelta(hours=25),
         }
         self.fake_db[COLLECTION_AUTH_TOKENS].docs.append(tok_doc)
-        v_exp = self.client.post("/api/auth/verify-email", json={"token": "expired-token-value-123456"})
+        v_exp = self.client.post("/api/auth/verify-email", json={"token": "expired-token-value-123456"}, headers=self._csrf_headers())
         self.assertEqual(v_exp.status_code, 400)
 
     def test_login_cookies_refresh_rotation_reuse_detection_and_logout(self) -> None:

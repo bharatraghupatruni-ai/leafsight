@@ -48,10 +48,10 @@ export function AreaTrendChart({ data = [], height = 200 }) {
             </g>
           );
         })}
-        <polygon points={area} fill="#E6F4ED" fillOpacity="0.7" />
-        <polyline points={polyline} fill="none" stroke="#0F6A43" strokeWidth="2" />
+        <polygon points={area} fill="#E6F4ED" fillOpacity="0.72" className="ls-chart-area" />
+        <polyline points={polyline} fill="none" stroke="#0F6A43" strokeWidth="2" className="ls-chart-line" />
         {points.map((p) => (
-          <circle key={p.label} cx={p.x} cy={p.y} r="3" fill="#FFFFFF" stroke="#0F6A43" strokeWidth="1.75">
+          <circle key={p.label} cx={p.x} cy={p.y} r="3" fill="#FFFFFF" stroke="#0F6A43" strokeWidth="1.75" className="ls-chart-dot">
             <title>{`${p.label}: ${p.value}`}</title>
           </circle>
         ))}
@@ -94,10 +94,11 @@ export function BarHistogramChart({ data = [], height = 200 }) {
                 {d.value}
               </span>
               <div
+                className="ls-chart-bar"
                 style={{
                   width: '100%',
                   height: `${pct}%`,
-                  background: 'var(--c-primary)',
+                  background: 'linear-gradient(180deg, #168553 0%, #0F6A43 100%)',
                   borderRadius: '4px 4px 0 0',
                 }}
                 title={`${d.label}: ${d.value}`}
@@ -138,7 +139,7 @@ export function ClassDistributionBars({ items = [] }) {
               </span>
             </div>
             <div style={{ height: 7, background: 'var(--c-recessed)', border: '1px solid var(--c-outline)', borderRadius: 4, overflow: 'hidden' }}>
-              <div style={{ width: `${pct}%`, height: '100%', background: item.color || 'var(--c-primary)' }} />
+              <div className="ls-dist-fill" style={{ width: `${pct}%`, height: '100%', background: item.color || 'var(--c-primary)' }} />
             </div>
           </div>
         );

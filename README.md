@@ -1,353 +1,236 @@
-# LEAFSIGHT: Intelligent Rice Leaf Disease Recognition System
+# LEAFSIGHT — Explainable Rice Leaf Disease Recognition Platform
 
-An end-to-end deep learning platform combining **Vision Transformers (ViT-B/16)**, **Gated Recurrent Units (GRU)**, and **Multi-Layer Attention Rollout Explainability** for high-accuracy, transparent rice disease diagnosis.
-
----
-
-## 1. Project Overview
-
-**LEAFSIGHT** is a full-stack computer vision application engineered to detect and classify major rice foliar diseases from leaf imagery. By integrating patch-level visual embeddings from a pretrained Vision Transformer with sequential spatial modeling via a Gated Recurrent Unit, LEAFSIGHT achieves state-of-the-art diagnostic performance while providing visual attention maps that explain model predictions.
+An end-to-end agricultural AI SaaS platform combining **Vision Transformers (`ViT-B/16`)**, **Gated Recurrent Units (`GRU`)**, and **Multi-Layer Attention Rollout Explainability** with **FastAPI**, **React 19 + Vite 8**, and **MongoDB Atlas** (including GridFS image retention, cookie-based authentication, strict multi-user isolation, analytics, and CSV/PDF reporting).
 
 ---
 
-## 2. Problem Statement
+## 1. Key Capabilities
 
-Rice (*Oryza sativa*) is the primary dietary staple for over 3.5 billion people. However, foliar diseases such as Bacterial Blight, Rice Blast, Brown Spot, and Tungro frequently cause catastrophic yield reductions ranging from 10% to over 50%. 
-
-Key challenges in conventional management include:
-- **Visual ambiguity**: Early symptoms of distinct diseases share overlapping visual discoloration.
-- **Scarcity of domain experts**: Agricultural extension officers cannot manually inspect all remote smallholder farms.
-- **Black-box AI mistrust**: Traditional deep learning models provide predictions without visual reasoning, hindering adoption by agronomists and farmers.
-
----
-
-## 3. Project Objectives
-
-1. **High-Accuracy Automated Diagnosis**: Classify rice leaf imagery into 4 major disease categories with high reliability.
-2. **Hybrid Spatial-Sequential Modeling**: Leverage global attention from Vision Transformers combined with GRU sequence aggregation across spatial patch tokens.
-3. **Transparent Model Explainability**: Implement ViT Attention Rollout to highlight the specific foliar regions that drove the classification.
-4. **Interactive Full-Stack Web Application**: Provide a responsive, low-latency web interface for real-time field image diagnosis.
+- **4-Class Rice Leaf Classification:** Classifies `Bacterialblight`, `Blast`, `Brownspot`, and `Tungro` using a fine-tuned `ViT-B/16 → GRU` model (`model/best_vit_gru_finetuned.pth`).
+- **Visual Explainability:** Generates multi-layer ViT Attention Rollout heatmap overlays (`attn_implementation="eager"`) alongside calibrated 4-class softmax probability distributions.
+- **Public & Authenticated Web App:** Stitch-inspired botanical-green clinical light interface with soft-glossy depth, responsive layouts (`1280px` desktop, `768px` tablet icon rail, `390px` mobile drawer), smooth motion tokens, and full `prefers-reduced-motion` support.
+- **Authentication & Sessions:** Argon2id password hashing, short-lived JWT access tokens + rotating refresh tokens in `HttpOnly` cookies, reuse detection, double-submit CSRF + Origin checks, rate limiting, and RBAC (`user` / `admin`). Accounts are ready to sign in immediately after registration without requiring SMTP setup.
+- **MongoDB Atlas Persistence & GridFS:** Stores predictions, notes, user preferences, and audit logs in MongoDB Atlas (`7` schema-validated, indexed collections). Original leaf images are retained in MongoDB GridFS (`prediction_images_fs`) only when the user opts in (`store_images: true`).
+- **Strict Multi-User Data Isolation:** Server-derived `user_id` ownership enforcement across all prediction, GridFS, notes, deletion, bulk-deletion, analytics, and export endpoints; defense-in-depth GridFS metadata owner checks; `Cache-Control: private, no-store, max-age=0` headers on private API routes; and full frontend state/request cancellation + keyed workspace remounting on login, logout, or account switch.
+- **Analytics & Reports:** Real MongoDB aggregation pipelines for personal and admin-wide dashboards, date-range comparisons (`7D`, `30D`, `90D`, `12M`, `All`, custom), confidence-band histograms, activity trends, and downloadable CSV/PDF exports (ReportLab).
 
 ---
 
-## 4. End-to-End System Architecture
+## 2. System Architecture
 
 ```text
-Rice Leaf Image
+Rice Leaf Image (PNG / JPG / JPEG / WEBP / BMP, max 10 MB)
        │
        ▼
- Preprocessing (224×224, ImageNet Normalization)
+ FastAPI Upload Validation (MIME + extension + PIL format + 40 MP guard)
        │
        ▼
-   ViT-B/16 (12 Transformer Layers, 16×16 Patches)
+ Preprocessing (224×224 RGB, ImageNet Normalization)
        │
        ▼
- Patch Features (196 Spatial Tokens, 768-dim)
+ ViT-B/16 Backbone (12 Layers, Eager Attention, 196 Spatial Patch Tokens × 768)
        │
        ▼
-      GRU (Hidden Dim: 128, Sequential Aggregation)
+ GRU Sequence Head (Hidden Dim: 128) → Dropout (0.3) → Linear (4 Classes)
        │
-       ▼
-   Classifier (Dropout 0.3 + Linear Projection to 4 Classes)
-       │
-       ▼
- Disease Prediction + Confidence + Probabilities
-       │
-       ▼
- Explainability (ViT Attention Rollout Heatmap Overlay)
+       ├──▶ Prediction + Softmax Confidence + 4-Class Probabilities
+       ├──▶ ViT Attention Rollout Heatmap Overlay (Base64 PNG)
+       └──▶ Authenticated MongoDB Atlas Persistence (+ Optional GridFS Image)
 ```
 
 ---
 
-## 5. Dataset Summary & Preprocessing
+## 3. Model Training & Verified Evaluation
 
-### Evaluated Disease Classes:
-1. **Bacterial Blight** (*Xanthomonas oryzae pv. oryzae*)
-2. **Rice Blast** (*Magnaporthe oryzae*)
-3. **Brown Spot** (*Bipolaris oryzae*)
-4. **Rice Tungro Disease** (*Rice Tungro Bacilliform & Spherical Viruses*)
+### Disease Classes (Canonical Order)
+1. **Bacterial Blight** (`Bacterialblight`) — *Xanthomonas oryzae pv. oryzae*
+2. **Rice Blast** (`Blast`) — *Magnaporthe oryzae* (*Pyricularia oryzae*)
+3. **Brown Spot** (`Brownspot`) — *Bipolaris oryzae* (*Cochliobolus miyabeanus*)
+4. **Rice Tungro Disease** (`Tungro`) — *Rice tungro bacilliform & spherical viruses*
 
-### Dataset Sanitization & Splits:
-- **Deduplication**: MD5 perceptual byte hashing purged all intra-class redundant duplicates and resolved cross-class conflicting labels.
-- **Train Split (70%)**: Used for parameter optimization.
-- **Validation Split (15%)**: Used for hyperparameter tuning and model checkpointing.
-- **Test Split (15% - 721 images)**: Strictly held out and evaluated only once after all training phases.
+### Two-Stage Training Pipeline
+- **Stage A (`scripts/train.py`):** Frozen `google/vit-base-patch16-224-in21k` backbone; trained GRU + classifier with AdamW (`lr = 1e-4`). Validation accuracy: **98.75%**.
+- **Stage B (`scripts/finetune.py`):** Unfroze top 2 transformer encoder layers (Layers 10 & 11) with AdamW (`lr = 1e-5`, weight decay `0.01`). Validation accuracy: **99.72%**.
 
-### Preprocessing Pipeline:
-- Resolution: $224 \times 224 \times 3$ RGB.
-- Normalization: ImageNet channel distribution ($\mu = [0.485, 0.456, 0.406]$, $\sigma = [0.229, 0.224, 0.225]$).
-- Training Augmentations: Random resized cropping, random horizontal flips ($p=0.5$), random rotation ($\pm 15^\circ$), and color jitter (brightness/contrast $\pm 0.2$).
+### Held-Out Test Set (`721` Images)
+Evaluated with `model/best_vit_gru_finetuned.pth`:
 
----
-
-## 6. Two-Stage Training & Fine-Tuning Strategy
-
-### Stage A: Frozen ViT Feature Aggregation
-- **Backbone**: Pretrained `google/vit-base-patch16-224-in21k` with all 12 encoder layers frozen.
-- **Trainable Modules**: GRU ($768 \rightarrow 128$) + Linear Classifier ($128 \rightarrow 4$).
-- **Optimizer**: AdamW ($\text{lr} = 10^{-4}$).
-- **Validation Accuracy**: **98.75%**.
-
-### Stage B: Progressive Layer Fine-Tuning
-- **Strategy**: Unfrozen the top 2 transformer encoder layers (Layers 10 & 11) alongside the GRU and classifier.
-- **Optimizer**: AdamW with lower learning rate ($\text{lr} = 10^{-5}$) and weight decay $0.01$.
-- **Validation Accuracy**: **99.72%** (**+0.97 percentage points** improvement).
-
----
-
-## 7. Verified Evaluation Results
-
-The final fine-tuned model (`model/best_vit_gru_finetuned.pth`) was evaluated on the independent 721-sample test set:
-
-| Evaluation Metric | Score | Detailed Performance |
+| Metric | Score | Notes |
 | :--- | :---: | :--- |
-| **Test Accuracy** | **99.86%** | **720 / 721 Correct Predictions** |
-| **Macro Precision** | **99.83%** | Balanced across all 4 classes |
-| **Macro Recall** | **99.88%** | Balanced across all 4 classes |
-| **Macro F1-Score** | **99.85%** | Harmonic mean of precision & recall |
+| **Test Accuracy** | **99.86%** | `720 / 721` correct |
+| **Macro Precision** | **99.83%** | Balanced across 4 classes |
+| **Macro Recall** | **99.88%** | Balanced across 4 classes |
+| **Macro F1-Score** | **99.85%** | 1 misclassified sample (`Bacterialblight` → `Blast`, `78.78%`) |
 
-### Per-Class Performance Breakdown:
-- **Bacterial Blight**: Precision `100.00%` | Recall `99.50%` | F1-Score `99.75%` (200 test images)
-- **Rice Blast**: Precision `99.31%` | Recall `100.00%` | F1-Score `99.65%` (144 test images)
-- **Brown Spot**: Precision `100.00%` | Recall `100.00%` | F1-Score `100.00%` (179 test images)
-- **Rice Tungro**: Precision `100.00%` | Recall `100.00%` | F1-Score `100.00%` (198 test images)
+### External Validation & Dataset Audit Notes
+- **Independent External Set (14 verified *Oryza sativa* images, `min dHash ≥ 12`):** Baseline scored **12 / 14 (`85.71%`, Macro F1 `85.08%`, Tungro `3 / 4`)**; wide-field canopy Tungro scenes remain challenging (`0 / 3` on qualitative canopy shots). See `validation/external_images/provenance.json`, `validation/external_images/external_eval_results.json`, and `model/experiments/experiment_comparison.json`.
+- **Dataset Near-Duplicate Caveat:** A `dHash-64` (Hamming ≤ 6) audit found near-duplicate clusters across splits in `data/processed/` (`validation/grouped_split_v2.json`). Two controlled retraining experiments (Exp A & Exp B) were evaluated against the original baseline and did not outperform the baseline on the trusted 14-image external set, so `model/best_vit_gru_finetuned.pth` was retained unchanged.
 
-### Error Analysis:
-Across the entire 721-image test set, exactly **one sample was misclassified**:
-- **Actual**: `Bacterialblight` | **Predicted**: `Blast` | **Confidence**: `78.78%`
-- The sample contained atypical necrotic edge lesions resembling blast symptoms, and the model exhibited appropriately lower confidence ($78.78\%$) compared to its mean test confidence ($>99\%$).
+> Model confidence reflects softmax probability on standardized leaf imagery and is **not** a guarantee of confirmed agronomic diagnosis.
 
 ---
 
-## 8. Model Explainability (ViT Attention Rollout)
-
-LEAFSIGHT implements multi-layer ViT Attention Rollout configured with `attn_implementation="eager"`.
-
-By recursively calculating attention flow across all 12 transformer encoder layers:
-1. Multi-head self-attentions are averaged across heads and combined with residual identity matrices.
-2. Layer matrices are multiplied from input to output.
-3. The CLS token attention to all 196 patch tokens is extracted, reshaped to $14 \times 14$, upsampled to $224 \times 224$, and rendered as a blended Jet colormap overlay.
-
-> **Note**: This attention visualization indicates image regions that received stronger visual attention during feature extraction to assist agronomic verification.
-
----
-
-## 9. Full-Stack Web Application
-
-The LEAFSIGHT web interface is designed for clean, responsive, and intuitive agricultural diagnostics:
-
-- **Backend (FastAPI)**: High-performance asynchronous REST API that caches the 346 MB model in memory at startup, supporting both CUDA GPU acceleration and CPU inference.
-- **Frontend (React + Vite)**: Modern user interface featuring drag-and-drop file upload, instant image previews, real-time diagnostic cards, horizontal probability distributions, and interactive attention map inspection.
-
----
-
-## 10. Repository Structure
+## 4. Repository Structure
 
 ```text
 LEAFSIGHT/
 ├── backend/
-│   ├── main.py                     # FastAPI application endpoints and CORS setup
-│   ├── inference_service.py        # Cached singleton ViT-GRU inference service
+│   ├── main.py                     # FastAPI app, lifespan, upload validation, private Cache-Control middleware
+│   ├── inference_service.py        # Thread-safe singleton ViT-GRU inference service (CUDA / CPU)
 │   ├── explainability_service.py   # ViT Attention Rollout heatmap generator
-│   └── requirements.txt            # Backend Python dependencies
+│   ├── requirements.txt            # Backend Python dependencies
+│   ├── db/                         # AsyncMongoClient config, schemas, validators, indexes, idempotent seeding
+│   ├── auth/                       # Argon2id hashing, JWT + rotating refresh cookies, CSRF, rate limit, RBAC
+│   ├── predictions/                # Ownership-enforced persistence, GridFS storage, notes, history, deletion
+│   ├── analytics/                  # MongoDB aggregation pipelines, user/admin analytics, CSV & PDF exports
+│   └── scripts/create_admin.py     # Explicit CLI script to create or promote an admin user
 │
 ├── frontend/
-│   ├── package.json                # Frontend dependencies (React, Vite, Lucide)
-│   ├── vite.config.js              # Vite build and proxy configuration
-│   ├── index.html                  # HTML entry point with metadata and fonts
+│   ├── package.json                # React 19, Vite 8, React Router, Lucide, oxlint
 │   └── src/
-│       ├── App.jsx                 # Main application state and layout
-│       ├── config.js               # Centralized API configuration & disease metadata
-│       ├── main.jsx                # React root mount
-│       ├── components/
-│       │   ├── Header.jsx          # Header with live backend connection badge
-│       │   ├── BenchmarkBanner.jsx # Verified test metrics banner
-│       │   ├── ImageUploader.jsx   # Drag & drop upload and sample selectors
-│       │   ├── ResultCard.jsx      # Diagnosis, confidence pill & disease guide
-│       │   ├── ProbabilityBars.jsx # Calibrated 4-class probability bars
-│       │   ├── AttentionHeatmap.jsx# Interactive attention rollout visualization
-│       │   └── Footer.jsx          # Project footer
-│       └── styles/
-│           ├── App.css             # Light natural agricultural design system
-│           └── index.css           # CSS reset rules
+│       ├── App.jsx                 # Route tree (public, auth, user-keyed workspace & admin shells)
+│       ├── config.js               # API base URL & canonical disease metadata
+│       ├── utils/api.js            # Credentialed fetch client (HttpOnly cookies + CSRF + no-store)
+│       ├── context/                # AuthContext (session epoch guard), DetectionContext (auto-reset), ToastContext
+│       ├── layouts/                # PublicLayout, AuthLayout, WorkspaceLayout, AdminLayout
+│       ├── pages/                  # public/, auth/, dashboard/, admin/ screens
+│       ├── components/             # Uploader, ResultCard, AttentionHeatmap, ProbabilityBars, Charts, Modal, States
+│       └── styles/                 # tokens.css & App.css (botanical palette, glossy depth, motion & reduced-motion)
 │
-├── docs/
-│   ├── ARCHITECTURE.md             # In-depth architectural specification
-│   ├── METHODOLOGY.md              # Detailed training and evaluation methodology
-│   ├── RESULTS.md                  # Complete experimental data and tables
-│   ├── DEMO_SCRIPT.md              # 3–5 minute presentation and viva script
-│   ├── VIVA_QA.md                  # Comprehensive viva questions and answers
-│   └── PROJECT_SUMMARY.md          # Formal executive summary
+├── tests/
+│   ├── test_db_foundation.py       # Offline & live Atlas schema, index, validator, duplicate-key tests
+│   ├── test_auth_system.py         # Auth, cookies, refresh rotation, reuse detection, CSRF, RBAC, rate limits
+│   ├── test_predictions_persistence.py # Persistence, GridFS, idempotency, ownership, cleanup tests
+│   ├── test_analytics_system.py    # Aggregations, date ranges, CSV sanitization, PDF exports, admin RBAC
+│   ├── test_security_and_failure_qa.py # Upload validation, path traversal, DB-outage 503 honesty
+│   ├── test_account_isolation_security.py # Full cross-account matrix & GridFS owner-mismatch checks
+│   └── test_live_atlas_integration.py  # End-to-end live Atlas test (isolated `leafsight_qa_test` DB)
 │
-├── model/
-│   ├── class_names.json            # Target disease class names
-│   ├── config.json                 # Model hyperparameter configuration
-│   └── finetuning_config.json      # Stage B fine-tuning parameters
-│
-├── outputs/
-│   ├── test_results.json           # Serialized test evaluation metrics
-│   ├── confusion_matrix.png        # Test confusion matrix plot
-│   ├── accuracy_curve.png          # Stage A training accuracy curves
-│   ├── finetuning_accuracy_curve.png # Stage B fine-tuning accuracy curves
-│   └── explainability/             # Sample attention rollout visualizations
-│
-├── scripts/
-│   ├── audit_dataset.py            # Dataset auditing and duplicate checker
-│   ├── prepare_dataset.py          # Data cleaner and 70/15/15 splitter
-│   ├── preprocess.py               # Preprocessing and PyTorch dataloader setup
-│   ├── build_model.py              # ViT-GRU architecture verification
-│   ├── sanity_train.py             # Quick multi-epoch sanity trainer
-│   ├── train.py                    # Stage A baseline training script
-│   ├── finetune.py                 # Stage B fine-tuning script
-│   ├── evaluate.py                 # Final test set benchmark evaluation
-│   ├── explain.py                  # Standalone attention rollout generator
-│   └── inference.py                # Command-line single-image predictor
-│
-└── README.md                       # Master documentation file
+├── validation/                     # External image provenance & evaluation JSONs + grouped_split_v2.json
+├── model/                          # Model configs & experiment comparison JSON (.pth weights gitignored)
+├── scripts/                        # Dataset audit, preparation, training, fine-tuning, evaluation & CLI scripts
+├── outputs/                        # Evaluation JSONs, curves, confusion matrix & sample heatmaps
+├── docs/                           # Architecture, methodology, results & presentation docs
+└── .env.example                    # Safe environment variable template (never commit .env)
 ```
 
 ---
 
-## 11. Installation & Setup Guide
+## 5. Setup & Running Locally
 
 ### Prerequisites
-- Python 3.10+
-- Node.js 18+ and npm
-- (Optional) NVIDIA GPU with CUDA support for accelerated inference
+- Python **3.10+** (verified with Python 3.11)
+- Node.js **18+** and npm
+- MongoDB Atlas cluster (optional for local-only detection; required for accounts, history, and analytics)
+- NVIDIA GPU with CUDA (optional; falls back cleanly to CPU)
 
----
-
-### Step 1: Clone Repository
+### 1. Clone & Configure Environment
 ```bash
 git clone https://github.com/bharatraghupatruni-ai/leafsight.git
 cd leafsight
+cp .env.example .env
 ```
 
----
+Edit `.env` locally (never commit it):
+- `MONGODB_URI` — your MongoDB Atlas connection string (`mongodb+srv://...`)
+- `LEAFSIGHT_DB_NAME` — database name (default: `leafsight`)
+- `JWT_SECRET_KEY` — random secret of at least 32 characters:
+  ```bash
+  python -c "import secrets; print(secrets.token_urlsafe(48))"
+  ```
+- `CORS_ORIGINS` — comma-separated allowed origins (default: `http://localhost:5173,http://127.0.0.1:5173`)
+- `APP_ENV` — `development` (local HTTP) or `production` (HTTPS with `AUTH_COOKIE_SECURE=true`)
 
-### Step 2: Backend Setup
+> **Least-privilege Atlas users:** The built-in Atlas `readWrite` role can create collections, indexes, and run CRUD/GridFS/aggregations, but cannot run `collMod` on existing collections. `backend/db/seed.py` logs a warning and skips unauthorized `collMod` updates safely so startup and seeding succeed cleanly.
+
+### 2. Backend Setup & Run
 ```bash
-# Install Python dependencies
 pip install -r backend/requirements.txt
-
-# Start FastAPI backend server (from project root)
-uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
-- API Base URL: `http://127.0.0.1:8000`
-- Interactive OpenAPI Docs: `http://127.0.0.1:8000/docs`
+- API Base: `http://127.0.0.1:8000`
+- OpenAPI Docs: `http://127.0.0.1:8000/docs`
 - Health Check: `http://127.0.0.1:8000/api/health`
 
----
-
-### Step 3: Frontend Setup
+To seed the 4 canonical disease records manually:
 ```bash
-# Open a new terminal and navigate to frontend
+python -m backend.db.seed
+```
+
+To create or promote an administrator account (no default/hardcoded admin exists):
+```bash
+python -m backend.scripts.create_admin
+```
+
+### 3. Frontend Setup & Run
+```bash
 cd frontend
-
-# Install Node dependencies
 npm install
-
-# Start Vite development server
 npm run dev
 ```
-- Web Application URL: `http://localhost:5173/`
+- Web App: `http://localhost:5173/`
 
 ---
 
-## 12. REST API Specification
+## 6. Key REST API Endpoints
 
-### 1. `GET /api/health`
-Checks backend status and active compute hardware.
-```json
-{
-  "status": "ok",
-  "model_loaded": true,
-  "device": "cuda"
-}
-```
-
-### 2. `POST /api/predict`
-Accepts `multipart/form-data` with `file: UploadFile`.
-```json
-{
-  "prediction": "Blast",
-  "confidence": 0.9746,
-  "probabilities": {
-    "Bacterialblight": 0.0028,
-    "Blast": 0.9746,
-    "Brownspot": 0.0224,
-    "Tungro": 0.0002
-  },
-  "image_size": [300, 300],
-  "request_id": "4b62ce29-3ca0-4f7e-8b1c-032d165fab27"
-}
-```
-
-### 3. `POST /api/explain`
-Accepts `multipart/form-data` with `file: UploadFile`. Computes classification and returns the ViT Attention Rollout overlay as a Base64-encoded PNG data URL.
-```json
-{
-  "prediction": "Blast",
-  "confidence": 0.9746,
-  "probabilities": {
-    "Bacterialblight": 0.0028,
-    "Blast": 0.9746,
-    "Brownspot": 0.0224,
-    "Tungro": 0.0002
-  },
-  "heatmap_base64": "data:image/png;base64,iVBORw0KGgoAAAANSU...",
-  "description": "Attention visualization showing image regions that received stronger attention during the ViT prediction."
-}
-```
+| Area | Endpoint | Auth | Notes |
+| :--- | :--- | :---: | :--- |
+| **Health** | `GET /api/health` | Public | Model load status, compute device (`cuda`/`cpu`), MongoDB status |
+| **Inference** | `POST /api/predict` | Public | Stateless prediction + probabilities (`multipart/form-data`) |
+| **Explainability** | `POST /api/explain` | Public | Prediction + Base64 attention rollout overlay |
+| **Samples** | `GET /api/samples`, `GET /api/samples/{cls}/{file}` | Public | Curated held-out test gallery images (traversal-protected) |
+| **Auth** | `GET /api/auth/status`, `GET /api/auth/csrf` | Public | Readiness flags & double-submit CSRF cookie |
+| **Auth** | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout` | Public / Cookie | Immediate sign-in after signup; rotating `HttpOnly` refresh cookies |
+| **Account** | `GET /api/auth/me`, `PATCH /api/auth/me`, `POST /api/auth/change-password` | User | Profile & `store_images` preference (`private, no-store`) |
+| **Predictions** | `POST /api/predictions`, `GET /api/predictions`, `GET /api/predictions/stats` | User | Persist inference + list/filter/sort/paginate strictly by `user_id` |
+| **Prediction Item** | `GET/PATCH/DELETE /api/predictions/{id}`, `GET /api/predictions/{id}/image`, `DELETE /api/predictions` | User | Notes, GridFS streaming (owner-verified), single & bulk delete |
+| **Analytics** | `GET /api/analytics`, `GET /api/analytics/export/{csv\|pdf}` | User | User-scoped aggregations, comparisons & ReportLab PDF/CSV |
+| **Admin** | `GET /api/admin/users`, `PATCH /api/admin/users/{id}/{status\|role}`, `GET /api/admin/activity` | Admin | User management & immutable audit log |
+| **Admin Analytics** | `GET /api/admin/analytics`, `GET /api/admin/analytics/export/{csv\|pdf}` | Admin | Platform-wide aggregates (no private user payloads) |
 
 ---
 
-## 13. CLI Inference Example
+## 7. Testing & Quality Checks
 
-To test inference directly from the command line:
+### Python Test Suite
+```bash
+python -B -m unittest \
+  tests/test_db_foundation.py \
+  tests/test_auth_system.py \
+  tests/test_predictions_persistence.py \
+  tests/test_analytics_system.py \
+  tests/test_security_and_failure_qa.py \
+  tests/test_account_isolation_security.py \
+  tests/test_live_atlas_integration.py -v
+```
+- Latest verified run: **45 passed, 0 failed, 0 skipped** (including live MongoDB Atlas lifecycle & cross-account isolation matrix).
 
+### Frontend Checks
+```bash
+cd frontend
+npm run lint     # oxlint (0 errors)
+npm run build    # Vite production build
+npm audit        # 0 vulnerabilities
+```
+
+### CLI Single-Image Inference
 ```bash
 python scripts/inference.py --image data/processed/test/Blast/BLAST1_003.jpg
 ```
 
-**Output:**
-```text
-============================================================
-LEAFSIGHT INFERENCE
-============================================================
-Device: cuda
+---
 
-Prediction:
-Blast
+## 8. Limitations & Roadmap
 
-Confidence:
-97.46%
-
-Class probabilities:
-Bacterialblight: 0.28%
-Blast: 97.46%
-Brownspot: 2.24%
-Tungro: 0.02%
-============================================================
-```
+- **Single-leaf screening:** Does not currently perform multi-lesion pixel segmentation or co-infection classification.
+- **Domain shift:** Wide-field canopy photos and non-standard lighting can lower real-world accuracy (especially for Tungro yellowing vs. nutrient stress).
+- **Email delivery:** Password-reset/verification email routes are implemented with an optional SMTP abstraction; SMTP is disabled by default so signup and sign-in work immediately without external mail servers.
+- **Roadmap:** Expanded field-verified Rice/Tungro dataset curation with strict group-aware splits, ONNX/INT8 edge optimization, and multi-label lesion localization.
 
 ---
 
-## 14. Limitations & Future Scope
+## 9. License & Repository
 
-### Current Limitations:
-- Evaluated on individual leaf images under standardized/semi-controlled lighting.
-- Does not currently perform multi-lesion pixel segmentation or multi-disease co-infection detection.
-
-### Future Scope:
-- **Mobile Edge Deployment**: Quantization (INT8 / ONNX Runtime) for offline edge deployment on agricultural drones or smartphones.
-- **Multi-Label Pathology**: Extension to segment multiple overlapping leaf infections simultaneously.
-- **Temporal Progression Tracking**: Integration with historical crop growth stages and local weather data to forecast disease propagation risk.
-
----
-
-## 15. Project Metadata
-
-- **Project**: LEAFSIGHT
-- **Repository**: [bharatraghupatruni-ai/leafsight](https://github.com/bharatraghupatruni-ai/leafsight)
-- **License**: MIT License
+- **Repository:** [bharatraghupatruni-ai/leafsight](https://github.com/bharatraghupatruni-ai/leafsight)
+- **License:** MIT License

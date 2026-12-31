@@ -7,6 +7,7 @@ import WorkspaceLayout from './layouts/WorkspaceLayout';
 import AdminLayout from './layouts/AdminLayout';
 
 import { AdminRoute, ProtectedRoute } from './components/auth/RouteGuards';
+import { useAuth } from './context/AuthContext';
 
 import LandingPage from './pages/public/LandingPage';
 import DiseaseLibraryPage from './pages/public/DiseaseLibraryPage';
@@ -51,6 +52,9 @@ function NotFoundPage() {
 }
 
 export default function App() {
+  const { user } = useAuth();
+  const sessionKey = user?.id || 'anon';
+
   return (
     <Routes>
       {/* Public Experience */}
@@ -70,12 +74,12 @@ export default function App() {
         <Route path="/verify-email" element={<VerifyEmailPage />} />
       </Route>
 
-      {/* Authenticated User Workspace */}
+      {/* Authenticated User Workspace — keyed by session user ID so React discards all local state on account switch */}
       <Route
         path="/dashboard"
         element={
           <ProtectedRoute>
-            <WorkspaceLayout />
+            <WorkspaceLayout key={`ws-${sessionKey}`} />
           </ProtectedRoute>
         }
       >
@@ -89,12 +93,12 @@ export default function App() {
         <Route path="settings" element={<SettingsPage />} />
       </Route>
 
-      {/* Administrator Console (requires verified admin role) */}
+      {/* Administrator Console (requires active admin role) */}
       <Route
         path="/admin"
         element={
           <AdminRoute>
-            <AdminLayout />
+            <AdminLayout key={`admin-${sessionKey}`} />
           </AdminRoute>
         }
       >

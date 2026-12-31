@@ -30,6 +30,8 @@ export default function PredictionDetailPage() {
   const [deleting, setDeleting] = useState(false);
 
   const blobUrlRef = useRef('');
+  const reqIdRef = useRef(0);
+  const abortRef = useRef(null);
 
   const revokeImage = useCallback(() => {
     if (blobUrlRef.current) {
@@ -39,17 +41,30 @@ export default function PredictionDetailPage() {
   }, []);
 
   useEffect(() => {
-    return () => revokeImage();
+    return () => {
+      reqIdRef.current += 1;
+      if (abortRef.current) abortRef.current.abort();
+      revokeImage();
+    };
   }, [revokeImage]);
 
   const loadRecord = useCallback(async () => {
+    if (abortRef.current) abortRef.current.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const reqId = ++reqIdRef.current;
+
     setLoading(true);
     setError('');
+    setRecord(null);
     setImageError('');
     revokeImage();
     setImageUrl('');
     try {
-      const data = await apiFetch(`/api/predictions/${encodeURIComponent(id)}`);
+      const data = await apiFetch(`/api/predictions/${encodeURIComponent(id)}`, {
+        signal: controller.signal,
+      });
+      if (reqId !== reqIdRef.current || controller.signal.aborted) return;
       setRecord(data);
       setNotes(data.user_notes || '');
 
@@ -57,20 +72,25 @@ export default function PredictionDetailPage() {
         try {
           const res = await fetch(`${API_BASE_URL}${data.image_url}`, {
             credentials: 'include',
+            cache: 'no-store',
+            signal: controller.signal,
           });
           if (!res.ok) throw new Error('Stored image could not be loaded.');
           const blob = await res.blob();
+          if (reqId !== reqIdRef.current || controller.signal.aborted) return;
           const objUrl = URL.createObjectURL(blob);
           blobUrlRef.current = objUrl;
           setImageUrl(objUrl);
         } catch (imgErr) {
+          if (imgErr?.name === 'AbortError' || reqId !== reqIdRef.current) return;
           setImageError(imgErr.message || 'Stored image unavailable.');
         }
       }
     } catch (err) {
+      if (err?.name === 'AbortError' || reqId !== reqIdRef.current) return;
       setError(err.message || 'Prediction record not found.');
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) setLoading(false);
     }
   }, [id, revokeImage]);
 

@@ -138,12 +138,6 @@ export default function LoginPage() {
       </form>
 
       <p style={{ margin: '18px 0 0', textAlign: 'center', fontSize: 13, color: 'var(--c-text-variant)' }}>
-        Need to verify your email?{' '}
-        <Link to="/verify-email" style={{ color: 'var(--c-primary)', fontWeight: 600 }}>
-          Resend verification
-        </Link>
-      </p>
-      <p style={{ margin: '10px 0 0', textAlign: 'center', fontSize: 13, color: 'var(--c-text-variant)' }}>
         No account yet?{' '}
         <Link to="/register" style={{ color: 'var(--c-primary)', fontWeight: 600 }}>
           Create account

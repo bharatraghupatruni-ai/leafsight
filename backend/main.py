@@ -111,6 +111,24 @@ app.add_middleware(
     allow_headers=["Content-Type", "X-CSRF-Token", "Authorization"],
 )
 
+_PRIVATE_API_PREFIXES = (
+    "/api/auth/me",
+    "/api/predictions",
+    "/api/analytics",
+    "/api/admin",
+)
+
+
+@app.middleware("http")
+async def add_private_cache_headers(request, call_next):
+    """Ensure authenticated user-scoped and admin responses are never cached by browsers or proxies."""
+    response = await call_next(request)
+    path = request.url.path or ""
+    if any(path == prefix or path.startswith(f"{prefix}/") for prefix in _PRIVATE_API_PREFIXES):
+        response.headers["Cache-Control"] = "private, no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
 app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(predictions_router)

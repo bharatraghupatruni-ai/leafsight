@@ -113,6 +113,7 @@ export async function apiFetch(
   const res = await fetch(`${API_BASE_URL}${path}`, {
     method: upperMethod,
     credentials: 'include',
+    cache: 'no-store',
     headers,
     body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
     signal,

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, FileSpreadsheet, FileText, Info, RefreshCw, Users } from 'lucide-react';
 import Badge from '../../components/ui/Badge';
@@ -23,22 +23,38 @@ export default function AdminOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState('');
+  const reqIdRef = useRef(0);
+  const abortRef = useRef(null);
 
   const loadAnalytics = useCallback(async () => {
+    if (abortRef.current) abortRef.current.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const reqId = ++reqIdRef.current;
+
     setLoading(true);
     setError('');
     try {
-      const res = await apiFetch(`/api/admin/analytics?range_preset=${encodeURIComponent(preset)}`);
+      const res = await apiFetch(`/api/admin/analytics?range_preset=${encodeURIComponent(preset)}`, {
+        signal: controller.signal,
+      });
+      if (reqId !== reqIdRef.current || controller.signal.aborted) return;
       setData(res);
     } catch (err) {
+      if (err?.name === 'AbortError' || reqId !== reqIdRef.current) return;
+      setData(null);
       setError(err.message || 'Unable to load platform analytics.');
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) setLoading(false);
     }
   }, [preset]);
 
   useEffect(() => {
     loadAnalytics();
+    return () => {
+      reqIdRef.current += 1;
+      if (abortRef.current) abortRef.current.abort();
+    };
   }, [loadAnalytics]);
 
   const handleExport = async (format) => {
@@ -46,7 +62,7 @@ export default function AdminOverviewPage() {
     try {
       const res = await fetch(
         `${API_BASE_URL}/api/admin/analytics/export/${format}?range_preset=${encodeURIComponent(preset)}`,
-        { credentials: 'include' }
+        { credentials: 'include', cache: 'no-store' }
       );
       if (!res.ok) {
         const err = await res.json().catch(() => null);

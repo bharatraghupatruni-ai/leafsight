@@ -40,7 +40,8 @@ function makeIdempotencyKey() {
 const DetectionContext = createContext(null);
 
 export function DetectionProvider({ children }) {
-  const { isAuthenticated, serviceStatus } = useAuth();
+  const { user, isAuthenticated, serviceStatus } = useAuth();
+  const activeUserId = isAuthenticated ? (user?.id || null) : null;
   const [backendStatus, setBackendStatus] = useState({
     status: 'checking',
     model_loaded: false,
@@ -63,9 +64,16 @@ export function DetectionProvider({ children }) {
   const previewUrlRef = useRef(null);
   const imageSourceRef = useRef(null);
   const abortControllerRef = useRef(null);
+  const sampleAbortRef = useRef(null);
   const requestIdRef = useRef(0);
   const isAnalyzingRef = useRef(false);
   const isFetchingSampleRef = useRef(false);
+  const activeUserIdRef = useRef(activeUserId);
+  const prevUserIdRef = useRef(activeUserId);
+
+  useEffect(() => {
+    activeUserIdRef.current = activeUserId;
+  }, [activeUserId]);
 
   const revokePreviewUrl = useCallback(() => {
     if (previewUrlRef.current && previewUrlRef.current.startsWith('blob:')) {
@@ -80,6 +88,11 @@ export function DetectionProvider({ children }) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
+    if (sampleAbortRef.current) {
+      sampleAbortRef.current.abort();
+      sampleAbortRef.current = null;
+    }
+    isFetchingSampleRef.current = false;
   }, []);
 
   useEffect(() => {
@@ -120,6 +133,7 @@ export function DetectionProvider({ children }) {
 
       cancelActiveRequest();
       const requestId = requestIdRef.current;
+      const requestUserId = activeUserIdRef.current;
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
@@ -132,7 +146,7 @@ export function DetectionProvider({ children }) {
 
       const activeSource = sourceOverride || imageSourceRef.current || 'EXTERNAL IMAGE';
       const sourceType = activeSource === 'VERIFIED TEST SAMPLE' ? 'sample' : 'upload';
-      const shouldPersist = isAuthenticated && serviceStatus.db_connected;
+      const shouldPersist = Boolean(requestUserId) && serviceStatus.db_connected;
 
       try {
         const fd = new FormData();
@@ -151,6 +165,7 @@ export function DetectionProvider({ children }) {
           const res = await fetch(`${API_BASE_URL}/api/explain`, {
             method: 'POST',
             body: fd,
+            cache: 'no-store',
             signal: controller.signal,
           });
           if (!res.ok) {
@@ -160,7 +175,7 @@ export function DetectionProvider({ children }) {
           data = await res.json();
         }
 
-        if (requestId !== requestIdRef.current) return;
+        if (requestId !== requestIdRef.current || activeUserIdRef.current !== requestUserId) return;
         setDiagnosticResult(data);
         if (data?.record) {
           setSavedRecord(data.record);
@@ -169,7 +184,13 @@ export function DetectionProvider({ children }) {
           setPersistenceWarning(data.persistence_warning);
         }
       } catch (err) {
-        if (err?.name === 'AbortError' || requestId !== requestIdRef.current) return;
+        if (
+          err?.name === 'AbortError' ||
+          requestId !== requestIdRef.current ||
+          activeUserIdRef.current !== requestUserId
+        ) {
+          return;
+        }
         setErrorMessage(err.message || 'Unable to analyze image. Verify the backend server is running.');
       } finally {
         if (requestId === requestIdRef.current) {
@@ -179,7 +200,7 @@ export function DetectionProvider({ children }) {
         }
       }
     },
-    [cancelActiveRequest, isAuthenticated, serviceStatus.db_connected]
+    [cancelActiveRequest, serviceStatus.db_connected]
   );
 
   const handleFileSelect = useCallback(
@@ -245,6 +266,14 @@ export function DetectionProvider({ children }) {
     setErrorMessage('');
   }, [cancelActiveRequest, revokePreviewUrl]);
 
+  // Immediately wipe all user-specific in-memory detection state & cancel in-flight calls on login/logout/user switch.
+  useEffect(() => {
+    if (prevUserIdRef.current !== activeUserId) {
+      prevUserIdRef.current = activeUserId;
+      handleClear();
+    }
+  }, [activeUserId, handleClear]);
+
   const handleNextSample = useCallback(async () => {
     if (
       loadedClasses.length === 0 ||
@@ -278,11 +307,17 @@ export function DetectionProvider({ children }) {
     const nextItem = candidateList[(currIdx + 1) % candidateList.length];
 
     isFetchingSampleRef.current = true;
+    const sampleUserId = activeUserIdRef.current;
+    const sampleController = new AbortController();
+    sampleAbortRef.current = sampleController;
     setErrorMessage('');
     try {
-      const res = await fetch(`${API_BASE_URL}/api/samples/${nextItem.className}/${nextItem.filename}`);
+      const res = await fetch(`${API_BASE_URL}/api/samples/${nextItem.className}/${nextItem.filename}`, {
+        signal: sampleController.signal,
+      });
       if (!res.ok) throw new Error('Could not fetch next sample from server.');
       const blob = await res.blob();
+      if (activeUserIdRef.current !== sampleUserId || sampleController.signal.aborted) return;
       const lower = nextItem.filename.toLowerCase();
       const mimeType = lower.endsWith('.png')
         ? 'image/png'
@@ -294,8 +329,12 @@ export function DetectionProvider({ children }) {
       const file = new File([blob], nextItem.filename, { type: mimeType });
       handleFileSelect(file, 'VERIFIED TEST SAMPLE', nextItem.className, true);
     } catch (err) {
+      if (err?.name === 'AbortError' || activeUserIdRef.current !== sampleUserId) return;
       setErrorMessage(err.message || 'Could not load the next verified sample from the server.');
     } finally {
+      if (sampleAbortRef.current === sampleController) {
+        sampleAbortRef.current = null;
+      }
       isFetchingSampleRef.current = false;
     }
   }, [loadedClasses, groundTruth, handleFileSelect]);

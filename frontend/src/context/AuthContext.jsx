@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { apiFetch, ApiError } from '../utils/api';
 
 const AuthContext = createContext(null);
@@ -27,6 +27,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [status, setStatus] = useState('loading'); // 'loading' | 'authenticated' | 'unauthenticated'
   const [serviceStatus, setServiceStatus] = useState(DEFAULT_SERVICE_STATUS);
+  const sessionEpochRef = useRef(0);
 
   const refreshAuthStatus = useCallback(async () => {
     try {
@@ -46,12 +47,15 @@ export function AuthProvider({ children }) {
   }, []);
 
   const restoreSession = useCallback(async () => {
+    const epoch = sessionEpochRef.current;
     try {
       const me = await apiFetch('/api/auth/me', { retryOnUnauthorized: true });
+      if (epoch !== sessionEpochRef.current) return null;
       setUser(me);
       setStatus('authenticated');
       return me;
     } catch (err) {
+      if (epoch !== sessionEpochRef.current) return null;
       if (err instanceof ApiError && (err.status === 401 || err.status === 403 || err.status === 503)) {
         setUser(null);
         setStatus('unauthenticated');
@@ -81,13 +85,17 @@ export function AuthProvider({ children }) {
   }, [refreshAuthStatus, restoreSession]);
 
   const login = useCallback(async ({ email, password }) => {
+    sessionEpochRef.current += 1;
+    const epoch = sessionEpochRef.current;
     const data = await apiFetch('/api/auth/login', {
       method: 'POST',
       body: { email, password },
       retryOnUnauthorized: false,
     });
-    setUser(data.user);
-    setStatus('authenticated');
+    if (epoch === sessionEpochRef.current) {
+      setUser(data.user);
+      setStatus('authenticated');
+    }
     return data.user;
   }, []);
 
@@ -106,6 +114,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
+    sessionEpochRef.current += 1;
     try {
       await apiFetch('/api/auth/logout', { method: 'POST', retryOnUnauthorized: false });
     } catch {
@@ -117,15 +126,18 @@ export function AuthProvider({ children }) {
   }, []);
 
   const refreshSession = useCallback(async () => {
+    const epoch = sessionEpochRef.current;
     try {
       const data = await apiFetch('/api/auth/refresh', {
         method: 'POST',
         retryOnUnauthorized: false,
       });
+      if (epoch !== sessionEpochRef.current) return null;
       setUser(data.user);
       setStatus('authenticated');
       return data.user;
     } catch {
+      if (epoch !== sessionEpochRef.current) return null;
       setUser(null);
       setStatus('unauthenticated');
       return null;

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Microscope } from 'lucide-react';
 import Badge from '../../components/ui/Badge';
@@ -19,26 +19,41 @@ export default function DashboardHome() {
   const [recent, setRecent] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const reqIdRef = useRef(0);
+  const abortRef = useRef(null);
 
   const loadDashboard = useCallback(async () => {
+    if (abortRef.current) abortRef.current.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const reqId = ++reqIdRef.current;
+
     setLoading(true);
     setError('');
     try {
       const [statsRes, listRes] = await Promise.all([
-        apiFetch('/api/predictions/stats'),
-        apiFetch('/api/predictions?page=1&page_size=4&sort=newest'),
+        apiFetch('/api/predictions/stats', { signal: controller.signal }),
+        apiFetch('/api/predictions?page=1&page_size=4&sort=newest', { signal: controller.signal }),
       ]);
+      if (reqId !== reqIdRef.current || controller.signal.aborted) return;
       setStats(statsRes);
       setRecent(Array.isArray(listRes?.items) ? listRes.items : []);
     } catch (err) {
+      if (err?.name === 'AbortError' || reqId !== reqIdRef.current) return;
+      setStats(null);
+      setRecent([]);
       setError(err.message || 'Unable to load dashboard statistics.');
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     loadDashboard();
+    return () => {
+      reqIdRef.current += 1;
+      if (abortRef.current) abortRef.current.abort();
+    };
   }, [loadDashboard]);
 
   const distributionItems = (stats?.class_distribution || []).map((item) => ({

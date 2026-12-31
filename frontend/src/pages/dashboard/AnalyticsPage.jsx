@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, FileText, Info, TrendingDown, TrendingUp } from 'lucide-react';
 import Badge from '../../components/ui/Badge';
 import {
@@ -39,6 +39,8 @@ export default function AnalyticsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState('');
+  const reqIdRef = useRef(0);
+  const abortRef = useRef(null);
 
   const buildQueryString = useCallback(() => {
     const params = new URLSearchParams({ range_preset: preset });
@@ -55,21 +57,33 @@ export default function AnalyticsPage() {
     if (preset === 'custom' && (!appliedCustom.start || !appliedCustom.end)) {
       return;
     }
+    if (abortRef.current) abortRef.current.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const reqId = ++reqIdRef.current;
+
     setLoading(true);
     setError('');
     try {
       const qs = buildQueryString();
-      const res = await apiFetch(`/api/analytics?${qs}`);
+      const res = await apiFetch(`/api/analytics?${qs}`, { signal: controller.signal });
+      if (reqId !== reqIdRef.current || controller.signal.aborted) return;
       setData(res);
     } catch (err) {
+      if (err?.name === 'AbortError' || reqId !== reqIdRef.current) return;
+      setData(null);
       setError(err.message || 'Unable to load analytics.');
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) setLoading(false);
     }
   }, [preset, appliedCustom, buildQueryString]);
 
   useEffect(() => {
     loadAnalytics();
+    return () => {
+      reqIdRef.current += 1;
+      if (abortRef.current) abortRef.current.abort();
+    };
   }, [loadAnalytics]);
 
   const handleApplyCustom = (e) => {
@@ -87,6 +101,7 @@ export default function AnalyticsPage() {
       const qs = buildQueryString();
       const res = await fetch(`${API_BASE_URL}/api/analytics/export/${format}?${qs}`, {
         credentials: 'include',
+        cache: 'no-store',
       });
       if (!res.ok) {
         const err = await res.json().catch(() => null);

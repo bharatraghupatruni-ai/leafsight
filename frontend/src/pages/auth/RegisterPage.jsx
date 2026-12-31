@@ -76,34 +76,15 @@ export default function RegisterPage() {
           <div
             className="ls-state__icon"
             style={{
-              color: result.email_sent ? 'var(--c-success)' : 'var(--c-warning)',
-              borderColor: result.email_sent ? 'var(--c-success-border)' : 'var(--c-warning-border)',
-              background: result.email_sent ? 'var(--c-success-bg)' : 'var(--c-warning-bg)',
+              color: 'var(--c-success)',
+              borderColor: 'var(--c-success-border)',
+              background: 'var(--c-success-bg)',
             }}
           >
             <CheckCircle2 size={20} />
           </div>
-          <h1 className="ls-page-title">Registration submitted</h1>
+          <h1 className="ls-page-title">Account ready</h1>
           <p className="ls-page-sub">{result.message}</p>
-
-          {!result.email_sent && result.email_provider === 'unconfigured' && (
-            <div className="ls-alert ls-alert--info" style={{ textAlign: 'left', fontSize: 12, width: '100%' }}>
-              <Info size={15} />
-              <span>
-                SMTP email delivery is not configured on this server. No verification email was
-                sent.
-              </span>
-            </div>
-          )}
-
-          {result.dev_token && (
-            <Link
-              to={`/verify-email?token=${encodeURIComponent(result.dev_token)}`}
-              className="ls-btn ls-btn--secondary ls-btn--block"
-            >
-              Verify Email (Dev Token)
-            </Link>
-          )}
 
           <Link to="/login" className="ls-btn ls-btn--primary ls-btn--block">
             Continue to Sign In

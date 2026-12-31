@@ -7,7 +7,7 @@ import logging
 from typing import Any
 
 from pymongo.asynchronous.database import AsyncDatabase
-from pymongo.errors import CollectionInvalid
+from pymongo.errors import CollectionInvalid, OperationFailure
 
 from .client import close_db, connect_db, utc_now
 from .schemas import (
@@ -96,6 +96,36 @@ DISEASE_SEED_DATA: tuple[dict[str, str], ...] = (
 )
 
 
+def _is_unauthorized_collmod(exc: OperationFailure) -> bool:
+    """True when a least-privilege DB user lacks collMod permission (e.g. Atlas readWrite)."""
+    msg = str(exc).lower()
+    return exc.code == 13 or "not allowed to do action [collmod]" in msg
+
+
+async def _apply_validator_if_permitted(
+    db: AsyncDatabase,
+    name: str,
+    validator: dict[str, Any],
+) -> None:
+    try:
+        await db.command(
+            {
+                "collMod": name,
+                "validator": validator,
+                "validationLevel": "strict",
+                "validationAction": "error",
+            }
+        )
+    except OperationFailure as exc:
+        if _is_unauthorized_collmod(exc):
+            logger.warning(
+                "Skipping collMod validator update on '%s': database user lacks collMod privilege.",
+                name,
+            )
+            return
+        raise
+
+
 async def ensure_collections_and_validators(db: AsyncDatabase) -> list[str]:
     """Create missing collections with strict JSON Schema validators or update existing ones."""
     existing = set(await db.list_collection_names())
@@ -112,23 +142,9 @@ async def ensure_collections_and_validators(db: AsyncDatabase) -> list[str]:
                     validationAction="error",
                 )
             except CollectionInvalid:
-                await db.command(
-                    {
-                        "collMod": name,
-                        "validator": validator,
-                        "validationLevel": "strict",
-                        "validationAction": "error",
-                    }
-                )
+                await _apply_validator_if_permitted(db, name, validator)
         else:
-            await db.command(
-                {
-                    "collMod": name,
-                    "validator": validator,
-                    "validationLevel": "strict",
-                    "validationAction": "error",
-                }
-            )
+            await _apply_validator_if_permitted(db, name, validator)
         configured.append(name)
 
     return configured

@@ -67,8 +67,13 @@ class GridFSImageStorage:
         )
         return file_id, storage_name
 
-    async def download_image(self, file_id: str | ObjectId) -> bytes:
-        """Read stored image bytes from GridFS by ID."""
+    async def download_image(
+        self,
+        file_id: str | ObjectId,
+        *,
+        expected_user_id: str | None = None,
+    ) -> bytes:
+        """Read stored image bytes from GridFS by ID, optionally verifying metadata ownership."""
         oid: ObjectId | str = file_id
         if not isinstance(file_id, ObjectId):
             try:
@@ -76,6 +81,11 @@ class GridFSImageStorage:
             except (InvalidId, TypeError):
                 oid = str(file_id)
         stream = await self.bucket.open_download_stream(oid)
+        if expected_user_id is not None:
+            meta = getattr(stream, "metadata", None) or {}
+            owner = meta.get("user_id")
+            if owner is not None and str(owner) != str(expected_user_id):
+                raise PermissionError("GridFS object owner does not match requesting user.")
         return await stream.read()
 
     async def delete_image(self, file_id: str | ObjectId) -> bool:

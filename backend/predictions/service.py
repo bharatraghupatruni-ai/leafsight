@@ -283,7 +283,16 @@ class PredictionPersistenceService:
             )
 
         try:
-            content = await self.storage.download_image(original["storage_path"])
+            content = await self.storage.download_image(
+                original["storage_path"],
+                expected_user_id=str(user_id),
+            )
+        except PermissionError:
+            logger.warning("Blocked mismatched GridFS image ownership for prediction %s.", pid)
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Prediction record not found.",
+            )
         except Exception as exc:
             logger.error("Failed to retrieve GridFS image for prediction %s (%s).", pid, type(exc).__name__)
             raise HTTPException(

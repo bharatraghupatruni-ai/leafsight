@@ -1,0 +1,834 @@
+[
+  {
+    "name": "baseline_original",
+    "config": {
+      "checkpoint": "model/best_vit_gru_finetuned.pth"
+    },
+    "orig_test": {
+      "n": 721,
+      "correct": 720,
+      "accuracy": 0.9986,
+      "macro_precision": 0.9983,
+      "macro_recall": 0.9988,
+      "macro_f1": 0.9985,
+      "mean_conf": 0.9958,
+      "overconf_errors_gt80": 0,
+      "per_class": {
+        "Bacterialblight": {
+          "n": 200,
+          "correct": 199,
+          "precision": 1.0,
+          "recall": 0.995,
+          "f1": 0.9975
+        },
+        "Blast": {
+          "n": 144,
+          "correct": 144,
+          "precision": 0.9931,
+          "recall": 1.0,
+          "f1": 0.9965
+        },
+        "Brownspot": {
+          "n": 180,
+          "correct": 180,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "Tungro": {
+          "n": 197,
+          "correct": 197,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        }
+      },
+      "cm": [
+        [
+          199,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          144,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          180,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          197
+        ]
+      ]
+    },
+    "v2_test": {
+      "n": 721,
+      "correct": 721,
+      "accuracy": 1.0,
+      "macro_precision": 1.0,
+      "macro_recall": 1.0,
+      "macro_f1": 1.0,
+      "mean_conf": 0.9969,
+      "overconf_errors_gt80": 0,
+      "per_class": {
+        "Bacterialblight": {
+          "n": 198,
+          "correct": 198,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "Blast": {
+          "n": 144,
+          "correct": 144,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "Brownspot": {
+          "n": 181,
+          "correct": 181,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "Tungro": {
+          "n": 198,
+          "correct": 198,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        }
+      },
+      "cm": [
+        [
+          198,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          144,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          181,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          198
+        ]
+      ]
+    },
+    "trusted_ext_14": {
+      "n": 14,
+      "correct": 12,
+      "accuracy": 0.8571,
+      "macro_precision": 0.8542,
+      "macro_recall": 0.8875,
+      "macro_f1": 0.8508,
+      "mean_conf": 0.9728,
+      "overconf_errors_gt80": 2,
+      "per_class": {
+        "Bacterialblight": {
+          "n": 3,
+          "correct": 3,
+          "precision": 0.75,
+          "recall": 1.0,
+          "f1": 0.8571
+        },
+        "Blast": {
+          "n": 5,
+          "correct": 4,
+          "precision": 1.0,
+          "recall": 0.8,
+          "f1": 0.8889
+        },
+        "Brownspot": {
+          "n": 2,
+          "correct": 2,
+          "precision": 0.6667,
+          "recall": 1.0,
+          "f1": 0.8
+        },
+        "Tungro": {
+          "n": 4,
+          "correct": 3,
+          "precision": 1.0,
+          "recall": 0.75,
+          "f1": 0.8571
+        }
+      },
+      "cm": [
+        [
+          3,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          4,
+          1,
+          0
+        ],
+        [
+          0,
+          0,
+          2,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          3
+        ]
+      ]
+    },
+    "qual_tungro_3": {
+      "n": 3,
+      "correct": 0,
+      "accuracy": 0.0,
+      "macro_precision": 0.0,
+      "macro_recall": 0.0,
+      "macro_f1": 0.0,
+      "mean_conf": 0.7531,
+      "overconf_errors_gt80": 0,
+      "per_class": {
+        "Bacterialblight": {
+          "n": 0,
+          "correct": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "Blast": {
+          "n": 0,
+          "correct": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "Brownspot": {
+          "n": 0,
+          "correct": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "Tungro": {
+          "n": 3,
+          "correct": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        }
+      },
+      "cm": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          2,
+          0,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "name": "exp_a_robust_aug_smooth",
+    "config": {
+      "base_checkpoint": "best_vit_gru.pth",
+      "unfreeze_last_n": 2,
+      "vit_lr": 2e-05,
+      "head_lr": 0.0001,
+      "epochs": 5,
+      "label_smoothing": 0.05,
+      "class_weighted_loss": true,
+      "robust_field_aug": true,
+      "split": "grouped_split_v2",
+      "best_epoch": 5,
+      "best_v2_val_macro_f1": 0.9939,
+      "train_seconds": 501.4
+    },
+    "orig_test": {
+      "n": 721,
+      "correct": 718,
+      "accuracy": 0.9958,
+      "macro_precision": 0.9962,
+      "macro_recall": 0.996,
+      "macro_f1": 0.9961,
+      "mean_conf": 0.9573,
+      "overconf_errors_gt80": 0,
+      "per_class": {
+        "Bacterialblight": {
+          "n": 200,
+          "correct": 199,
+          "precision": 0.995,
+          "recall": 0.995,
+          "f1": 0.995
+        },
+        "Blast": {
+          "n": 144,
+          "correct": 144,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "Brownspot": {
+          "n": 180,
+          "correct": 178,
+          "precision": 1.0,
+          "recall": 0.9889,
+          "f1": 0.9944
+        },
+        "Tungro": {
+          "n": 197,
+          "correct": 197,
+          "precision": 0.9899,
+          "recall": 1.0,
+          "f1": 0.9949
+        }
+      },
+      "cm": [
+        [
+          199,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          144,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          178,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          197
+        ]
+      ]
+    },
+    "v2_test": {
+      "n": 721,
+      "correct": 716,
+      "accuracy": 0.9931,
+      "macro_precision": 0.992,
+      "macro_recall": 0.9934,
+      "macro_f1": 0.9926,
+      "mean_conf": 0.9598,
+      "overconf_errors_gt80": 0,
+      "per_class": {
+        "Bacterialblight": {
+          "n": 198,
+          "correct": 195,
+          "precision": 1.0,
+          "recall": 0.9848,
+          "f1": 0.9924
+        },
+        "Blast": {
+          "n": 144,
+          "correct": 144,
+          "precision": 0.973,
+          "recall": 1.0,
+          "f1": 0.9863
+        },
+        "Brownspot": {
+          "n": 181,
+          "correct": 179,
+          "precision": 1.0,
+          "recall": 0.989,
+          "f1": 0.9944
+        },
+        "Tungro": {
+          "n": 198,
+          "correct": 198,
+          "precision": 0.995,
+          "recall": 1.0,
+          "f1": 0.9975
+        }
+      },
+      "cm": [
+        [
+          195,
+          2,
+          0,
+          1
+        ],
+        [
+          0,
+          144,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          179,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          198
+        ]
+      ]
+    },
+    "trusted_ext_14": {
+      "n": 14,
+      "correct": 11,
+      "accuracy": 0.7857,
+      "macro_precision": 0.8333,
+      "macro_recall": 0.8042,
+      "macro_f1": 0.8128,
+      "mean_conf": 0.8608,
+      "overconf_errors_gt80": 1,
+      "per_class": {
+        "Bacterialblight": {
+          "n": 3,
+          "correct": 2,
+          "precision": 0.6667,
+          "recall": 0.6667,
+          "f1": 0.6667
+        },
+        "Blast": {
+          "n": 5,
+          "correct": 4,
+          "precision": 0.6667,
+          "recall": 0.8,
+          "f1": 0.7273
+        },
+        "Brownspot": {
+          "n": 2,
+          "correct": 2,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "Tungro": {
+          "n": 4,
+          "correct": 3,
+          "precision": 1.0,
+          "recall": 0.75,
+          "f1": 0.8571
+        }
+      },
+      "cm": [
+        [
+          2,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          4,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          2,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          3
+        ]
+      ]
+    },
+    "qual_tungro_3": {
+      "n": 3,
+      "correct": 0,
+      "accuracy": 0.0,
+      "macro_precision": 0.0,
+      "macro_recall": 0.0,
+      "macro_f1": 0.0,
+      "mean_conf": 0.4424,
+      "overconf_errors_gt80": 0,
+      "per_class": {
+        "Bacterialblight": {
+          "n": 0,
+          "correct": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "Blast": {
+          "n": 0,
+          "correct": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "Brownspot": {
+          "n": 0,
+          "correct": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "Tungro": {
+          "n": 3,
+          "correct": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        }
+      },
+      "cm": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          2,
+          1,
+          0,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "name": "exp_b_diff_lr_4layers",
+    "config": {
+      "base_checkpoint": "best_vit_gru_finetuned.pth",
+      "unfreeze_last_n": 4,
+      "vit_lr": 5e-06,
+      "head_lr": 5e-05,
+      "epochs": 4,
+      "label_smoothing": 0.05,
+      "class_weighted_loss": true,
+      "robust_field_aug": true,
+      "split": "grouped_split_v2",
+      "best_epoch": 2,
+      "best_v2_val_macro_f1": 0.9931,
+      "train_seconds": 434.0
+    },
+    "orig_test": {
+      "n": 721,
+      "correct": 716,
+      "accuracy": 0.9931,
+      "macro_precision": 0.9933,
+      "macro_recall": 0.9932,
+      "macro_f1": 0.9932,
+      "mean_conf": 0.962,
+      "overconf_errors_gt80": 1,
+      "per_class": {
+        "Bacterialblight": {
+          "n": 200,
+          "correct": 199,
+          "precision": 0.99,
+          "recall": 0.995,
+          "f1": 0.9925
+        },
+        "Blast": {
+          "n": 144,
+          "correct": 144,
+          "precision": 0.9931,
+          "recall": 1.0,
+          "f1": 0.9965
+        },
+        "Brownspot": {
+          "n": 180,
+          "correct": 176,
+          "precision": 1.0,
+          "recall": 0.9778,
+          "f1": 0.9888
+        },
+        "Tungro": {
+          "n": 197,
+          "correct": 197,
+          "precision": 0.9899,
+          "recall": 1.0,
+          "f1": 0.9949
+        }
+      },
+      "cm": [
+        [
+          199,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          144,
+          0,
+          0
+        ],
+        [
+          2,
+          0,
+          176,
+          2
+        ],
+        [
+          0,
+          0,
+          0,
+          197
+        ]
+      ]
+    },
+    "v2_test": {
+      "n": 721,
+      "correct": 719,
+      "accuracy": 0.9972,
+      "macro_precision": 0.9975,
+      "macro_recall": 0.9972,
+      "macro_f1": 0.9974,
+      "mean_conf": 0.9642,
+      "overconf_errors_gt80": 0,
+      "per_class": {
+        "Bacterialblight": {
+          "n": 198,
+          "correct": 198,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "Blast": {
+          "n": 144,
+          "correct": 144,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "Brownspot": {
+          "n": 181,
+          "correct": 179,
+          "precision": 1.0,
+          "recall": 0.989,
+          "f1": 0.9944
+        },
+        "Tungro": {
+          "n": 198,
+          "correct": 198,
+          "precision": 0.99,
+          "recall": 1.0,
+          "f1": 0.995
+        }
+      },
+      "cm": [
+        [
+          198,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          144,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          179,
+          2
+        ],
+        [
+          0,
+          0,
+          0,
+          198
+        ]
+      ]
+    },
+    "trusted_ext_14": {
+      "n": 14,
+      "correct": 10,
+      "accuracy": 0.7143,
+      "macro_precision": 0.7417,
+      "macro_recall": 0.7417,
+      "macro_f1": 0.7095,
+      "mean_conf": 0.7787,
+      "overconf_errors_gt80": 0,
+      "per_class": {
+        "Bacterialblight": {
+          "n": 3,
+          "correct": 2,
+          "precision": 0.5,
+          "recall": 0.6667,
+          "f1": 0.5714
+        },
+        "Blast": {
+          "n": 5,
+          "correct": 4,
+          "precision": 0.8,
+          "recall": 0.8,
+          "f1": 0.8
+        },
+        "Brownspot": {
+          "n": 2,
+          "correct": 2,
+          "precision": 0.6667,
+          "recall": 1.0,
+          "f1": 0.8
+        },
+        "Tungro": {
+          "n": 4,
+          "correct": 2,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6667
+        }
+      },
+      "cm": [
+        [
+          2,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          4,
+          1,
+          0
+        ],
+        [
+          0,
+          0,
+          2,
+          0
+        ],
+        [
+          2,
+          0,
+          0,
+          2
+        ]
+      ]
+    },
+    "qual_tungro_3": {
+      "n": 3,
+      "correct": 1,
+      "accuracy": 0.3333,
+      "macro_precision": 1.0,
+      "macro_recall": 0.3333,
+      "macro_f1": 0.5,
+      "mean_conf": 0.4041,
+      "overconf_errors_gt80": 0,
+      "per_class": {
+        "Bacterialblight": {
+          "n": 0,
+          "correct": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "Blast": {
+          "n": 0,
+          "correct": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "Brownspot": {
+          "n": 0,
+          "correct": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "Tungro": {
+          "n": 3,
+          "correct": 1,
+          "precision": 1.0,
+          "recall": 0.3333,
+          "f1": 0.5
+        }
+      },
+      "cm": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          0,
+          1
+        ]
+      ]
+    }
+  }
+]

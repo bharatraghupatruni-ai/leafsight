@@ -38,11 +38,15 @@ export function ErrorState({ title = 'Unable to load data', description, onRetry
 
 export function LoadingState({ label = 'Loading…' }) {
   return (
-    <div className="ls-state" role="status" aria-live="polite">
+    <div className="ls-state ls-state--loading" role="status" aria-live="polite">
       <div className="ls-state__icon" aria-hidden="true">
-        <Loader2 size={18} style={{ animation: 'ls-spin 0.8s linear infinite' }} />
+        <Loader2 size={18} className="ls-spin" />
       </div>
       <p className="ls-state__desc">{label}</p>
+      <div className="ls-skeleton-rows" aria-hidden="true">
+        <div className="ls-skeleton ls-skeleton--line" style={{ width: '68%' }} />
+        <div className="ls-skeleton ls-skeleton--line" style={{ width: '48%' }} />
+      </div>
     </div>
   );
 }

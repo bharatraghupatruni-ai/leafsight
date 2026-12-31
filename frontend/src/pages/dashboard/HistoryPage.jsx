@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Eye, Image as ImageIcon, ImageOff, RefreshCw, Search, Trash2 } from 'lucide-react';
 import Badge from '../../components/ui/Badge';
@@ -55,8 +55,15 @@ export default function HistoryPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [clearAllOpen, setClearAllOpen] = useState(false);
   const [mutating, setMutating] = useState(false);
+  const reqIdRef = useRef(0);
+  const abortRef = useRef(null);
 
   const loadHistory = useCallback(async () => {
+    if (abortRef.current) abortRef.current.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const reqId = ++reqIdRef.current;
+
     setLoading(true);
     setError('');
     try {
@@ -68,19 +75,27 @@ export default function HistoryPage() {
       if (classFilter !== 'ALL') params.set('predicted_class', classFilter);
       if (query.trim()) params.set('q', query.trim());
 
-      const data = await apiFetch(`/api/predictions?${params.toString()}`);
+      const data = await apiFetch(`/api/predictions?${params.toString()}`, { signal: controller.signal });
+      if (reqId !== reqIdRef.current || controller.signal.aborted) return;
       setItems(Array.isArray(data?.items) ? data.items : []);
       setTotal(Number(data?.total || 0));
       setTotalPages(Math.max(1, Number(data?.total_pages || 1)));
     } catch (err) {
+      if (err?.name === 'AbortError' || reqId !== reqIdRef.current) return;
+      setItems([]);
+      setTotal(0);
       setError(err.message || 'Unable to load prediction history.');
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) setLoading(false);
     }
   }, [page, sortBy, classFilter, query]);
 
   useEffect(() => {
     loadHistory();
+    return () => {
+      reqIdRef.current += 1;
+      if (abortRef.current) abortRef.current.abort();
+    };
   }, [loadHistory]);
 
   const handleSearchSubmit = (e) => {

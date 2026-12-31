@@ -28,8 +28,7 @@ from .security import (
 logger = logging.getLogger("leafsight.auth.service")
 
 GENERIC_REGISTER_MESSAGE = (
-    "If this email is eligible for registration, a verification step has been prepared. "
-    "Check your inbox to verify your account before signing in."
+    "Your registration request has been processed. You can now sign in with your account."
 )
 GENERIC_RESEND_MESSAGE = (
     "If an unverified account matches that email, a fresh verification message has been prepared."
@@ -184,8 +183,8 @@ class AuthService:
             logger.info("Registration attempted for an existing email (generic response returned).")
             return {
                 "message": GENERIC_REGISTER_MESSAGE,
-                "email_sent": False if not self.config.smtp_configured else True,
-                "email_provider": "smtp" if self.config.smtp_configured else "unconfigured",
+                "email_sent": None,
+                "email_provider": "disabled",
                 "dev_token": None,
             }
 
@@ -194,37 +193,21 @@ class AuthService:
             email=normalized_email,
             full_name=clean_name,
             password_hash=pw_hash,
-            email_verified=False,
+            email_verified=True,
         )
         if created is None:
             return {
                 "message": GENERIC_REGISTER_MESSAGE,
-                "email_sent": False if not self.config.smtp_configured else True,
-                "email_provider": "smtp" if self.config.smtp_configured else "unconfigured",
+                "email_sent": None,
+                "email_provider": "disabled",
                 "dev_token": None,
             }
 
-        raw_token = await self._issue_single_use_token(
-            user_id=created["_id"],
-            purpose="email_verification",
-        )
-        delivery = await self._send_verification_email(
-            to_email=normalized_email,
-            raw_token=raw_token,
-        )
-
-        msg = GENERIC_REGISTER_MESSAGE
-        if not delivery.sent and delivery.provider == "unconfigured":
-            msg = (
-                "Account created, but email delivery is not configured on this server. "
-                "Verification email was NOT sent."
-            )
-
         return {
-            "message": msg,
-            "email_sent": delivery.sent,
-            "email_provider": delivery.provider,
-            "dev_token": raw_token if self.config.allow_dev_token_echo else None,
+            "message": GENERIC_REGISTER_MESSAGE,
+            "email_sent": None,
+            "email_provider": "disabled",
+            "dev_token": None,
         }
 
     async def verify_email(self, *, raw_token: str) -> dict[str, Any]:
@@ -314,12 +297,6 @@ class AuthService:
                 detail="This account has been disabled. Contact an administrator.",
             )
 
-        if not user_doc.get("email_verified", False):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Please verify your email address before signing in.",
-            )
-
         if needs_rehash:
             updated = await self.repo.update_user_password(user_doc["_id"], hash_password(password))
             if updated is not None:
@@ -370,11 +347,11 @@ class AuthService:
             )
 
         user_doc = await self.repo.find_user_by_id(existing["user_id"])
-        if user_doc is None or not user_doc.get("is_active", True) or not user_doc.get("email_verified", False):
+        if user_doc is None or not user_doc.get("is_active", True):
             await self.repo.revoke_session_family(existing["family_id"], now=now)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Account is inactive or unverified. Please sign in again.",
+                detail="Account is inactive. Please sign in again.",
             )
 
         new_refresh_token = generate_opaque_token(32)
